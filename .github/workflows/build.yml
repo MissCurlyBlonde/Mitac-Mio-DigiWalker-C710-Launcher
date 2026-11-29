@@ -1,4 +1,9 @@
-name: Build WinCE app
+name: Build C710 programs
+
+# Builds every .c file in the repository root into an .exe with the same name:
+#   C710auto.c  ->  C710auto.exe   (the launcher)
+#   C710view.c  ->  C710view.exe   (the picture viewer)
+# If a file with the same name and .rc exists (C710auto.rc + C710auto.ico) the icon is added.
 
 on:
   push:
@@ -26,14 +31,26 @@ jobs:
         run: |
           set -e
           export PATH=/opt/cegcc/bin:$PATH
-          arm-mingw32ce-gcc --version
           mkdir -p out
-          arm-mingw32ce-gcc -O2 -static-libgcc -o out/probe.exe probe.c
-          arm-mingw32ce-strip out/probe.exe || true
+          for f in *.c; do
+            n="${f%.c}"
+            res=""
+            if [ -f "$n.rc" ]; then
+              if arm-mingw32ce-windres -O coff -i "$n.rc" -o "/tmp/$n.res.o"; then
+                res="/tmp/$n.res.o"
+                echo "Icon added to $n.exe"
+              else
+                echo "::warning::could not compile $n.rc, building $n.exe without an icon"
+              fi
+            fi
+            echo "Building $f -> out/$n.exe"
+            arm-mingw32ce-gcc -O2 -static-libgcc -o "out/$n.exe" "$f" $res
+            arm-mingw32ce-strip "out/$n.exe" || true
+          done
           ls -l out
 
       - name: Upload result
         uses: actions/upload-artifact@v4
         with:
-          name: probe-exe
+          name: C710-programs
           path: out/
