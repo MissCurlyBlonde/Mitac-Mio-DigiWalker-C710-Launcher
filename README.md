@@ -1,4 +1,4 @@
-MIO C710 PINK LAUNCHER - QUICK REFERENCE
+MIO C710 LAUNCHER - QUICK REFERENCE
 =========================================
 
 GITHUB (one-time change, then never rename anything again)
