@@ -6,7 +6,7 @@ GITHUB (one-time change, then never rename anything again)
                       C710view.c  C710view.rc  C710view.ico        the picture viewer (+ its icon)
                       .github/workflows/build.yml                  replace its text with the new build.yml
   Every .c file is built into an .exe with the SAME name; download C710auto.exe and C710view.exe from
-  the "C710-programs" download at the bottom of the Actions run. Delete the old probe.c from the repository.
+  the "C710-programs" download at the bottom of the Actions run.
 
 ON THE SD CARD (root, \Storage Card)  -or-  C710view.exe may live in My Flash Disk instead
   C710auto.exe        the launcher (starts by itself at boot)
@@ -17,7 +17,7 @@ ON THE SD CARD (root, \Storage Card)  -or-  C710view.exe may live in My Flash Di
                       (found on the SD card OR in \My Flash Disk\Important programs)
 
 THE TILES (swipe sideways; first screen = the ones you reach for most)
-  Home page           clock + date (Romanian), weather, battery, SD card space, memory
+  Home page           clock + date, weather, battery, SD card space, memory
   Screen 1            Photos  Videos  Music  Paint  Solitaire  Screenshot
   Screen 2            Tasks  Files  Clock  PC screen  Set time  ActiveSync
   Screen 3            Taskbar  Desktop  Buttons  Themes
@@ -39,7 +39,7 @@ ON THE PC  (keep all .py files in one folder; Windows Mobile Device Center must 
   PC screen:          python c710_display.py            (tap the PC screen tile first)
   Clock + weather:    python c710_sync.py               (leave it running while the C710 is connected)
                       python c710_sync.py --test        (shows what would be sent)
-                      python c710_sync.py --lat 45.64 --lon 25.59   (default is Brasov)
+                      python c710_sync.py --lat 45.64 --lon 25.59  
   Photos:             python c710_photos.py "C:\Pictures\Holiday" --clear
   Update launcher:    python c710_push.py C710auto.exe
 
