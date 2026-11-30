@@ -29,9 +29,9 @@ jobs:
 
       - name: Build
         run: |
-          set -e
           export PATH=/opt/cegcc/bin:$PATH
           mkdir -p out
+          failed=""
           for f in *.c; do
             n="${f%.c}"
             res=""
@@ -44,12 +44,22 @@ jobs:
               fi
             fi
             echo "Building $f -> out/$n.exe"
-            arm-mingw32ce-gcc -O2 -static-libgcc -o "out/$n.exe" "$f" $res
-            arm-mingw32ce-strip "out/$n.exe" || true
+            # one program failing must not throw away the ones that built fine
+            if arm-mingw32ce-gcc -O2 -static-libgcc -o "out/$n.exe" "$f" $res; then
+              arm-mingw32ce-strip "out/$n.exe" || true
+            else
+              echo "::error::$f failed to build"
+              failed="$failed $f"
+            fi
           done
           ls -l out
+          if [ -n "$failed" ]; then
+            echo "These programs failed to build:$failed"
+            exit 1
+          fi
 
       - name: Upload result
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: C710-programs
