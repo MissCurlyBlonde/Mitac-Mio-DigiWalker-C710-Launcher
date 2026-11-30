@@ -61,6 +61,36 @@ static int iabs(int v)
     return v < 0 ? -v : v;
 }
 
+/* CreateFont() is not in this toolchain's Windows CE library; CreateFontIndirect() is */
+static HFONT mkfont(int px, int bold)
+{
+    LOGFONT lf;
+    memset(&lf, 0, sizeof(lf));
+    lf.lfHeight = -px;
+    lf.lfWeight = bold ? FW_BOLD : FW_NORMAL;
+    lf.lfCharSet = DEFAULT_CHARSET;
+    lf.lfQuality = DEFAULT_QUALITY;
+    lstrcpy(lf.lfFaceName, L"Tahoma");
+    return CreateFontIndirect(&lf);
+}
+
+/* SetStretchBltMode is not in the build toolchain's library either, so it is looked up on the
+   device itself when it is needed (the launcher does the same for the battery call) */
+typedef int (WINAPI *PFN_SSBM)(HDC, int);
+static void set_stretch_mode(HDC dc)
+{
+    static PFN_SSBM fn = NULL;
+    static BOOL tried = FALSE;
+    if (!tried) {
+        HMODULE lib = LoadLibrary(L"coredll.dll");
+        tried = TRUE;
+        if (lib)
+            fn = (PFN_SSBM)GetProcAddress(lib, (void *)L"SetStretchBltMode");
+    }
+    if (fn)
+        fn(dc, COLORONCOLOR);
+}
+
 static void redraw(void)
 {
     if (g_wnd)
@@ -252,7 +282,7 @@ static void render(HDC dc)
             }
             if (dh < 1) dh = 1;
             if (dw < 1) dw = 1;
-            SetStretchBltMode(dc, COLORONCOLOR);
+            set_stretch_mode(dc);
             StretchBlt(dc, (SCR_W - dw) / 2, (SCR_H - dh) / 2, dw, dh, g_imgdc, 0, 0, g_iw, g_ih, SRCCOPY);
         }
     } else {
@@ -410,8 +440,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmd, int nShow)
             g_dir[n - 1] = 0;
     }
 
-    f_small = CreateFont(-13, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, L"Tahoma");
-    f_med = CreateFont(-17, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, L"Tahoma");
+    f_small = mkfont(13, 0);
+    f_med = mkfont(17, 1);
 
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = WndProc;
