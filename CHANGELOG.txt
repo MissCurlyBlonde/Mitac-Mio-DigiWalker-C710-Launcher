@@ -1,0 +1,287 @@
+C710 PINK LAUNCHER - WHAT CHANGED, VERSION BY VERSION
+=====================================================
+Rule: nothing is removed without being listed here. Checked on every version by comparing the
+function list of the previous file with the new one.
+
+v7  (the zip you sent)                        162 functions, 3856 lines
+    Everything that existed before: Home page, tile grid, 4 colour themes, PC screen, ActiveSync
+    keep-alive, photo frame, clocks, Buttons, Tasks/Paint/Solitaire, self-update.
+
+v8  (tested on your C710: builds, clock set from the PC, weather shows, Romanian letters draw)
+    ADDED   c710_sync.py   (new PC script: time + weather -> the C710; c710_display.py is untouched)
+    ADDED   PC info feed: the launcher reads \Temp\c710info.txt once a second and deletes it
+    ADDED   clock correction from the PC, last-known-time memory (launcher_time.txt), "~" marker
+    ADDED   Romanian days and months everywhere dates appear; plain-letter fallback if a font lacks them
+    ADDED   weather block on the Home clock card (icon, temperature, feels like, conditions)
+    ADDED   Rose gold "Atelier" shell: cream cards in a carousel, centred time/date, weather line
+    CHANGED Rose gold colours; Home clock card layout (time + date left, weather right)
+    REMOVED only 17 lines, all replaced by the above: English date lines, the old clock-card text
+            positions, the old Rose gold colours. 162 of 162 functions kept (191 in total).
+
+v9  (this version)
+    ADDED   launcher_log.txt is capped at 64 KB (it starts again when it gets bigger)
+    CHANGED "sync: started repllog.exe" is logged at most once per 30 s (it was written to the card
+            every 3 s while the PC screen was showing)
+    ADDED   one "battery:" line in the log saying what the Mio reports, so the "--" can be fixed
+    CHANGED softer shadow under the Rose gold cards
+    REMOVED nothing. 162 of 162 original functions kept.
+
+v10 (this version)
+    FIXED   battery tile: the Windows power call is now found at run time (the log said api=0 because
+            the old link never resolved; your WR-Tools ResInfo shows the Mio does report 100%)
+    CHANGED Rose gold uses the multi-tile grid again (your Layout.bmp). The carousel code is still in
+            the file but switched off. REMOVED nothing; 162 of 162 original functions kept.
+
+v11 (this version)
+    FIXED   Paint and Solitaire never appeared: the launcher looked in sub-folders, your files sit directly
+            in "Important programs". Both are found now (SD card or My Flash Disk).
+    ADDED   Screenshot tile (PrintScreen.exe); favourites moved to the first screen
+    ADDED   tap-to-refresh on the Home page (battery, SD card, memory, weather); the weather tap asks the
+            PC through a request file, c710_sync.py answers within about 2 seconds
+    ADDED   C710view.c: picture viewer for .bmp (1/4/8/16/24/32 bit); the launcher sets it as the default
+            program for .bmp files at every start
+    ADDED   program icons (C710auto.ico, C710view.ico) + .rc files; build.yml now builds every .c file under
+            its own name and adds the icon, so nothing has to be renamed
+    ADDED   battery step timing in the log ("75% -> 50% after N min")
+    CHANGED c710_sync.py also answers the launcher's weather request
+    REMOVED nothing. 162 of 162 original functions kept.
+
+v12
+    ADDED   Suspend and Restart tiles on the last (system) screen, with new power and restart icons.
+            Suspend: SetSystemPowerState(suspend); if that fails the Mio event EVENT_POWER_OFF is signalled.
+            Restart asks first, then IOCTL_HAL_REBOOT. Every step is written to launcher_log.txt ("power: ...").
+    FIXED   (audit) GetAsyncKeyState was linked the fragile way that left the battery call empty; it is now
+            looked up on the device and logged ("keys: ...")
+    FIXED   (audit) two messages used "%%" in wsprintf, which this Windows CE is not known to support
+    CHANGED (from your zip) C710view.c: CreateFont and SetStretchBltMode are not in this toolchain's library;
+            your two fixes (CreateFontIndirect, run-time lookup) are now the master copy
+    CHANGED build.yml: your improved version is the master copy
+
+v13 (VERIFIED ON THE DEVICE, 2 Dec 2026, from launcher_log.txt and screenshots)
+    OK      Suspend: "power: SetSystemPowerState returned 0"
+    OK      Restart: "power: restarting (IOCTL_HAL_REBOOT)", then a fresh start of the launcher in the log
+    OK      Battery: "api=1 ok=1 ac=1 flag=8 percent=75" and the card shows "75%  Charging"
+    OK      Keys: "GetAsyncKeyState found".   OK  Viewer: ".bmp files now open in C710view.exe" (written; the
+            double-tap on a .bmp in the file manager has NOT been reported yet - still to confirm)
+    OK      Mirror: live window, 1.4 fps at 2x. Time/weather: sent every 30 s, "asked for fresh weather" answered.
+    OK      Romanian date "Miercuri 2 Decembrie 2026" and the moon icon at night.
+    ADDED   screen mirror (your idea and your code): c710_mirror.py asks, the launcher writes \Temp\c710screen.bmp
+    FIXED   your mirror code needed three repairs: (1) it stored 32-bit numbers at odd addresses, which this ARM
+            chip cannot do (the likely crash), (2) log_line was used before it was declared (the build error),
+            (3) the PC script unpacked 8 values into 7 names so every picture decoded as empty. The PC decoder is
+            now also much faster (Pillow raw 16-bit instead of a Python loop).
+    FIXED   WinMain: your copy had a different, older WinMain (other font sizes, no single-instance guard, other
+            start-up order). The verified WinMain from v11 is back; nothing else of yours was touched.
+    TESTED  header code compiled natively and decoded by the PC decoder: size, orientation and colours correct
+    REMOVED nothing. All 162 functions of the original, all 197 of v11 and both of your mirror functions are kept
+            (208 in total).
+
+v14 (2 Dec 2026, NOT YET TESTED ON THE DEVICE - checker says 0 errors, filter tested on the PC)
+    ADDED   4x3 tiles per screen (now the default): 12 tiles on screen 1, the other 6 on screen 2. Tiles are
+            72x54 with a small icon and the name under it. The 3x2 grid is still there: put the line
+            @tiles=3x2 in launcher.txt (or @tiles=4x3) to choose.
+    ADDED   compact icons: the normal 40 px icon is drawn on a copy of the tile's own pixels and shrunk to
+            30 px with an area-averaging filter written in the launcher (shrink555, draw_icon_small).
+            No new Windows call is used (nothing that could fail to link). Tested on the PC: a solid colour
+            stays exact, an edge between white and black gives the right grey.
+    CHANGED the grid is now run-time (g_cols, g_rows, g_per) instead of the constants COLS/ROWS/PER_PAGE.
+            COLS/ROWS stay only for the Home page of widgets, which keeps its 3x2 look.
+    CHANGED glass tile corners are 8 px on the small tiles (10 px on the big ones).
+    FIXED   (v14b, after your photos) tile names were invisible: the label box was 14 px tall, shorter than the
+            font's line, and this Windows CE then draws nothing. Box is now 22 px tall, text pinned to its top.
+            Taps and icons were confirmed OK on the device from your photos.
+    OK      (device test by David, 2 Dec 2026, screenshots + launcher_log.txt) 4x3 grid: names visible and
+            fitting (Screenshot, ActiveSync, Solitaire included), taps hit the right tile, 30 px icons look good,
+            log shows no errors.
+    CHANGED (David's wish) the top bar shows the full day name ("Miercuri 2 Dec 02:33" instead of "Mie 2 Dec").
+            Not yet seen on the device.
+    OK      (device test, 2 Dec 2026, live mirror at 1.5 fps) the full day name "Miercuri 2 Dec 02:51" shows on the
+            Home page and on the tile screen. David: "it looks perfect, consider it done" -> ITEM 2 is closed.
+    ADDED   c710_start.bat (PC): one double-click starts time+weather together with the live mirror, or with the
+            PC screen, each helper in its own window, so you no longer stop one to start another. Nothing in the
+            launcher changed. Untested here: needs a first try on your PC (see TODO_HANDOVER, ITEM 1c).
+    CHANGED PROMISES.txt and TODO_HANDOVER.txt: Christmas theme added as the new headline, with a resource plan.
+    REMOVED nothing. All 208 functions of v13 are kept; 2 new ones (shrink555, draw_icon_small).
+v14c (2 Dec 2026, PC SIDE ONLY - C710auto.c and C710view.c are NOT changed, so nothing new to test on the device yet)
+    tools\c710_theme_build.py (the Christmas theme builder, first window of ITEM C) - what it does now:
+    ADDED   the builder itself is part of the project now (tools\c710_theme_build.py). It cuts a concept board
+            (Home | wallpaper | tile screen 1 | tile screen 2) into 3 backgrounds (320x240) + 18 tile pictures
+            (80x62, soft edges, shadow, alpha) + theme.txt (colours) + preview.png. Run on all 9 of your boards
+            (Elegant, Festive, Luxe, Magic, Sophisticated, Wintery Christmas, Girly Luxe, Magic Girly, Tech): all build.
+    FIXED   Home cards: the inpainting left an "X" shaped smear in the 4 Home cards on every theme. They are now
+            filled with a smooth surface that follows the colours around the card (coons_fill) - plain, so the
+            launcher can draw the live clock / weather / battery on top.
+    ADDED   sounds: Tap, Page turn chime, Notification, Jingle (your MP3s, found by name in the board folder) are
+            trimmed of silence, capped, faded out, loudness-matched and written as 22.05 kHz mono 16-bit WAV into
+            <out>\Sounds\ (tap.wav 0.6 s, page.wav 1.5 s, note.wav 3.0 s, jingle.wav 3.55 s = 0.39 MB in all).
+            theme.txt names them (snd_tap, snd_page, snd_note, snd_jingle). Needs ffmpeg on the PC; --no-sounds skips it.
+    ADDED   self-check: every file is read back the way the device will read it (header, size, 16-bit colour,
+            tile alpha, theme.txt keys) and the build stops with a clear message if one is wrong (verify_theme).
+    ADDED   season: themes with "Christmas" in the name get season=1201-0106 in theme.txt; <out>\themes.txt lists
+            every theme folder + season (for the automatic switch, ITEM C4).
+    ADDED   <out>\overview.png: all themes, three screens each, one picture for choosing the first look.
+    MEASURED size on the card: one theme about 1.4 MB, sounds 0.39 MB (the TODO budget said 3-5 MB: well inside).
+    OPEN    the launcher cannot load these files yet (no ft_load_* functions in C710auto.c: that is the next step).
+            "Wintery Christmas" Home cards come out with a dark blotch (its board paints them gold / green);
+            one small speck stays on the middle Home card of "Festive Christmas".
+    REMOVED nothing. All earlier builder functions are kept; new: coons_fill, find_sound, convert_sound,
+            build_sounds, read_c7, verify_theme, in_season, write_index, write_overview.
+
+v15 (2 Dec 2026, NOT YET TESTED ON THE DEVICE - checker says 0 errors, loader tested on the PC with the real Festive Christmas files)
+    ADDED   FILE THEMES: the launcher can now show a theme made by tools\c710_theme_build.py. Fifth entry in the Themes
+            list (shows the name from theme.txt, "Festive Christmas"). Pictures are read from
+            \Storage Card\Themes\<folder>\ : 3 backgrounds (Home, tile screen 1, tile screen 2) and 18 tile pictures
+            with soft edges and shadow, which are laid over the background with their own alpha blend (no new Windows
+            call, no library). The live text is still drawn by the launcher: tile names, date and clock, page dots, Home widgets.
+    ADDED   @filetheme=Folder in launcher.txt chooses another folder under \Storage Card\Themes (default "Festive Christmas").
+    ADDED   pressed tiles are lighter and move 1 px; a tile without a picture falls back to the glass tile.
+    ADDED   safety: every file is checked (magic, header size, exact length) before use; if the files are missing or bad the
+            launcher logs "theme: ..." lines, shows a message and keeps working with the old theme.
+    CHANGED with the file theme the top bar draws only text and the dot (the picture already has the header) and the
+            Home page does not draw its glass cards (the picture has them). The four older themes look exactly as before.
+    CHANGED the Themes list rows are 33 px tall (were 40) so that five rows and the Back button fit.
+    CHANGED tools\c710_theme_build.py: label colour lifted towards cream (it was too grey), accent colour from the lit part
+            of the dot. Festive Christmas rebuilt with it: text ECE7DF (was BFB5AA), accent DAB888 (was 907F5D).
+    TESTED  on the PC with the real files: theme.txt gives all 25 colours and the name; good files accepted, wrong magic and
+            truncated files refused; all 12 tiles of screen 1 composited onto the background look right; function list compared.
+    NOT YET sounds (the .wav files are on the card but the launcher does not play them), snow, countdown: windows C3 and C4.
+    REMOVED nothing. All 213 functions of v14 are kept (same counting method); 13 new: ft_hexv, ft_hex6, ft_parse, ft_ok,
+            ft_blend, ft_find (pure, PC-tested) and ft_path, ft_read, ft_colours, ft_unload, ft_load, ft_bg_index, ft_tile.
+
+v16 (2 Dec 2026, NOT YET TESTED ON THE DEVICE - checker 0 errors; parsing of all six themes tested on the PC with the real files)
+    FIXED   SOUNDS WERE SILENT (my bug in the builder): the converter faded every sound out after 10 ms, so the WAV files
+            held almost nothing (rms 43 of 32767) and "would not play". Now the loudest point is brought to a set level
+            (tap 55%, page 60%, notification 80%, jingle 85%), the end fades out, and the builder REFUSES a sound that is
+            too quiet. Festive Christmas jingle now peaks at -1.4 dBFS, rms 4204.
+    ADDED   SOUND PLAYBACK in the launcher (there was none in v15): tap sound when a tile is pressed, page-turn chime when the
+            page changes (swipe or arrows), jingle when a theme is chosen in the Themes list. PlaySoundW is looked up in
+            coredll.dll at run time and the log gets one line "sound: PlaySoundW found / NOT found". launcher.txt: @sounds=0
+            switches them off. The notification sound has no trigger yet (to decide with David).
+    ADDED   THE WALLPAPER (second panel of every board): written as wall.c7i and shown as the background of the full-screen
+            Clock screen (Clock tile) and of the photo frame when it has no pictures. Before, the builder cut it and threw it
+            away (my gap, not mentioned in v14c/v15).
+    ADDED   David's cleaned boards are used as they are: builder v3 paints nothing out (no inpainting, no blur). The dot, header
+            line, arrows and page dots stay in the pictures; theme.txt says chrome=baked and the launcher then does not draw
+            its own dot, arrows and page dots (it still draws title, date/clock, tile names and the Home widgets).
+            Old behaviour: --paint-out.
+    ADDED   homeicons=N in theme.txt (bit 1 battery, 2 SD card, 4 memory): that Home card already has its icon in the picture,
+            so the launcher does not draw it again. Set per board in a small text file next to the board,
+            e.g. "Festive Christmas.txt" containing homeicons=1,2,3.  Live icons of file themes use the theme's text colour.
+    ADDED   all file themes in the Themes list: Themes\themes.txt (written by the builder, in David's order) lists the folders,
+            up to 8; the list shows 5 per page with a "More n/N" button. The chosen theme is remembered by folder name
+            (launcher_theme.txt "ft:Folder"; old numbers 0-3 still work).
+    CHANGED @filetheme=Folder now ADDS a folder to the list (v15: it replaced the one file theme).
+    CHANGED builder: each theme folder holds its own sounds. Christmas themes use the sounds next to the boards; any other
+            theme uses a sound folder named like the board ("Theme Concepts\Golden Dark Elegance\Tap.mp3 ...") or has none.
+            Panel finder: sanity check, dark boards (Golden Dark Elegance) fall back to the usual place; 2 px cut off each edge.
+    BUILT   Festive Christmas, Golden Dark Elegance, Magic Christmas, Tech, Girly Luxe, Sophisticated Christmas (David's order).
+    KEPT    Midnight stays in the list until Golden Dark Elegance is confirmed on the device (David: Golden replaces Midnight).
+    REMOVED nothing. All 226 functions of v15 kept; 7 new: ft_add, ft_extra, ft_list, ft_load_bg, ft_scan, ft_wall, snd_play.
+
+v17 (2 Dec 2026, session started 15:35 UTC; NOT YET TESTED ON THE DEVICE - checker 0 errors, bar renderer tested on the PC with the real Festive wallpaper)
+    ADDED   SMOOTH SECONDS BAR on the Clock screen. It now lies along the very bottom edge (the lowest 4 lines), runs the full 320 px
+            width and has its own fast timer (15 ms, as fast as Windows CE allows). Only an 8-line strip of the screen is repainted
+            (about 5 KB instead of the 150 KB of a full screen), so the full-screen redraw per second is gone. The end of the bar is
+            anti-aliased in 1/256 px: at 5.3 px a second it still moves a little at every frame (PC test: moving 1/10 px changes the
+            brightness by about 2 %). Gold gradient, bright end with a soft glow, dark translucent track, the wallpaper shows through.
+            The position comes from the clock + the tick counter (the clock only gives whole seconds).
+    ADDED   DEVICE MEASUREMENTS in launcher_log.txt, once, when the Clock screen is first opened:
+            "bench: 30 full-screen blits to the display N ms, 300 bar strips M ms" and, 5 s later, "clock: seconds bar ran at F frames/s".
+            These are the real numbers for planning animation (see TODO, ITEM C3).
+    ADDED   NOTIFICATION SOUND: plays when the PC sync really delivers something: fresh weather after you tapped the weather card
+            ("Weather updated") and when the clock was actually changed by the PC (new message "Clock set from the PC").
+            A clock that is only confirmed (within 3 s) stays silent, so it does not ring every few seconds.
+    FIXED   Themes list: long names ("Golden Dark Elegance", "Sophisticated Christmas") were cut off by the colour swatches. The name
+            now has 198 px and there are five smaller swatches on the right.
+    CHANGED the Clock screen is redrawn once a minute (figures) instead of once a second; the bar has its own timer. The timer stops
+            when you leave the Clock screen. If the clock figures were dragged over the bottom strip, the whole screen is redrawn instead.
+    REMOVED nothing. All 233 functions of v16 kept; 8 new: bar_apply, bar_mix, bar_x256 (pure, PC-tested), bar_ms, bar_src, bar_paint,
+            bar_timer, clock_bench.
+    NOTE    tools\extra.h: the stub checker had added two lines to it during a failed run; restored to the original (identical to v14).
+
+v18 (3 Dec 2026, session started 00:10 UTC = 02:10 Romania; NOT YET TESTED ON THE DEVICE - no ARM compiler in the session, so it is not built here;
+     checker 0 errors, PC tests tools\bar_test.py ALL PASSED, bar rendered on David's real Clock screenshot)
+    FIXED   HUGE PROBLEM - top bar cut off, whole screen shifted up (photos 3 Dec 01:27-01:41). CAUSE: my v17 seconds-bar code contained
+            "#define BAR_H 4" (line 1134) and the launcher already had "#define BAR_H 30" = the height of the top bar (line 44). From that
+            line on EVERY use of BAR_H saw 4 instead of 30: top bar, tile grid, Home cards, Themes list, video list, Set time, key screen.
+            Proof from the photos: the first tile row starts at y=10 = 4 + GAP 6 (it should be 30 + 6 = 36), the top bar shows only its
+            lowest 4 pixel rows. The layout code itself is untouched: with BAR_H back at 30 it is the v16 layout you approved.
+            The v17 checker said "0 errors" because the compiler only WARNED about the redefinition. Now fixed twice over:
+            (1) the bar constants are called SB_* / sb_* and cannot clash; (2) tools\stubcheck.py now FAILS on any macro defined twice
+            with different values, on "redefined" warnings from our own file, and if SCR_W/SCR_H/BAR_H/FOOT_H/GAP are not 320/240/30/22/6.
+            Tested: the new checker reports the v17 file as BROKEN (BAR_H 30 vs 4) and the v18 file as 0 errors.
+    CHANGED SECONDS BAR now runs round ALL FOUR EDGES, clockwise, starting in the top left corner: top edge 0-15 s, right edge 15-30 s,
+            bottom edge 30-45 s, left edge 45-60 s (your idea). The bar is 4 px thick, outer rows solid, inner edge soft; same gold
+            gradient, bright tip with the faint glow ahead of it (the "special touch" you liked) - the glow now follows round the corners.
+            Edge lengths 320 / 232 / 320 / 232 px (the side edges lie between top and bottom, so no pixel is painted twice).
+            It fills up during the minute and starts again from nothing at :00, as before. Checked on the PC: half a top edge at 7.5 s,
+            full top + half of the right edge at 22.5 s, and so on (see tools\bar_test.py, "filled px" lines).
+    CHANGED SMOOTHNESS vs SPEED - the middle ground you asked for. What the v17 log showed on the device:
+              full-screen blit 24.8 ms (30 blits = 743 ms), ONE 8-line bar strip 6.2 ms (300 = 1857 ms)  -> the v17 bar spent ~40% of the
+              CPU at its 15 ms timer (66 frames a second for a bar that moves only 21 px a second); frame rate in the three runs:
+              37 -> 2 -> 0, 59-62, 18 frames/s = the stutter and freezing you saw; the start-up benchmark also froze the screen ~2.6 s.
+            v18: (a) only the 30-40 pixels around the moving tip are repainted (the rest of the bar is already there): ~160 pixels
+            per frame instead of 1280; (b) 30 frames a second instead of 66 - the tip moves less than 1 px per frame and its end is
+            anti-aliased in 1/256 px, so it still glides, you cannot see the difference; (c) the clean picture under the ring is
+            kept apart (also where the clock figures are), so no wallpaper redraw per frame; (d) the time base is new (sb_time): it
+            never jumps and never runs backwards (PC simulation with jitter and stalls: 0 backward steps, typical error 40 ms < 1 px);
+            (e) if a frame ever costs 8 ms or more the bar slows itself to 15 frames/s and says so in the log; (f) the start-up
+            benchmark is 8x shorter. Honest: these numbers are from the PC and from the v17 log; the real gain shows in the next log.
+    ADDED   log lines when the Clock screen opens: "bench: 10 full-screen blits N ms, 100 bar updates (40 px) N ms, 5 whole-ring paints N ms",
+            every 5 s (first 4 times) "clock: seconds bar F frames/s (timer 33 ms), X.Y ms per frame, S skipped" (S = frames skipped
+            because another program was in front: this will show whether something steals the focus, as the "0 frames/s" of v17 suggests),
+            and "clock: whole screen drawn in N ms" (3 times) = the cost of the once-a-minute redraw.
+    ADDED   tools\bar_test.py (+ bar_test.c): PC test of the bar maths. Run it before every delivery that touches the bar.
+    CHANGED tools\stubcheck.py (see FIXED) and it now puts extra.h back as it was, so it can no longer be delivered changed.
+    CHANGED the master zip no longer carries C710auto.exe built from the v17 source (it has the shifted layout): it is in old_builds\ for safety.
+            Build v18 from C710auto.c on GitHub as usual.
+    REMOVED the six v17 bar functions (bar_apply, bar_mix, bar_ms, bar_paint, bar_src, bar_x256), replaced by sb_apply, sb_mix, sb_rect,
+            sb_span, sb_arc256, sb_time, sb_wrap, sb_circ, bar_now, bar_ready, bar_save, bar_range, bar_stats. Every other function of v17 is kept.
+
+FILES
+    C710auto.c           launcher (v18: layout fixed, seconds bar round the 4 edges, lighter on the CPU)
+    C710view.c           picture viewer
+    c710_mirror.py       NEW - live screen mirror on the PC (needs c710_display.py next to it)
+    TODO_HANDOVER.txt    NEW - the plan for the next sessions (read first)
+    tools\               NEW - syntax checker used before every delivery
+    *.ico / *.rc         NEW - icons
+    build.yml            CHANGED - builds every .c under its own name
+    c710_sync.py         NEW - clock + weather
+    c710_display.py      unchanged since v7 (PC screen)
+    tools\c710_theme_build.py   NEW - theme builder (v14c)
+    C710_README.txt      updated
+
+v19 (3 Dec 2026, from your v18 zip; NOT YET BUILT / TESTED ON THE DEVICE - no ARM compiler in the session; checker 0 errors,
+     tools\bar_test.py ALL TESTS PASSED, the new bar drawn on the PC and looked at, 266 functions (v18 had 251; 3 old bar functions replaced by 18 new))
+    YOUR REQUEST 1 - THE TOP BAR (Suggestion.png)
+    CHANGED Tile screens (all three): "Mio C710" is gone. The TIME now sits at the left (next to the dot), and the right side - freed
+            by the doubled date and the name - shows the FULL date in Romanian: "Joi 3 Decembrie 2026" (day word, number, month, year).
+            If a very long date ever does not fit (Miercuri 30 Septembrie 2026 is the longest) it falls back to the 3-letter month,
+            then to the smaller font, by measuring the text - nothing is cut.
+    CHANGED Home: the word "Home" stays; the date/time in the top bar (a duplicate of the big clock) is replaced by the PC LINK:
+            a small USB trident + "PC connected" (mint green) / "Power, no PC" (on a charger or USB power, no PC helper answering) /
+            "Not connected" (dim). Screens with their own title (Videos, Hardware buttons, Themes, Set date and time) are unchanged.
+    ADDED   THE DOT AS A LINK LIGHT. The small round dot at the left of the top bar exists in EVERY theme (I measured all six themes x
+            Home/menu pictures: centre at about x 12.8, y 14.5, radius 4-5 px) and in the built-in themes, so one overlay fits all.
+            While the PC is linked the dot turns mint green with a pale centre and a soft halo that BREATHES (4 steps, 1 per second); when the
+            PC is gone it is simply the theme's own gold dot again. Only a 24x24 patch is repainted per breath (no full redraw).
+            HOW THE C710 KNOWS: the PC helper leaves a sign of life: c710_sync.py writes \Temp\c710pc.txt every ~2 s (the launcher reads and
+            deletes it), and a time/weather push, a PC-screen picture or a mirror request also count. "Linked" = a sign in the last 20 s.
+            Log lines: "link: the PC is there" / "link: no sign of the PC for 20 s". Honest limit: the device cannot see the cable itself
+            through any call I know of on this Windows CE - it sees the PC helper. With the helper closed the dot stays gold even if the
+            cable is in (the Home text then says "Power, no PC" when the Mio reports outside power).
+    YOUR REQUEST 2 - ROUND CORNERS FOR THE SECONDS BAR
+    CHANGED The ring has ROUND corners now (outer radius 22 px, anti-aliased, the screen corners show the wallpaper). Same gold bar, same
+            glow and bright tip - the tip now glides round the corners. Timing: still 15 s per side, but each side now starts and ends at the
+            DIAGONAL of the corners (top: 0-15 s from the middle of the top left corner to the middle of the top right corner, and so on),
+            so every quarter has the same look. The bar is 1072 px long (was 1104).
+            HOW: all ring pixels are listed once at start-up (4392 pixels, integer maths only, a few ms, sorted by position along the bar);
+            a frame paints "the pixels between position A and B" = one stretch of the list, and copies only the little rectangles that
+            changed (corner halves and straight pieces) to the screen. Cost per frame stays about the same as v18 (~220 pixels).
+            Straight pieces are bit-identical to v18 (tested). Tested on the PC: no pixel twice, no gap, incremental repaint == full repaint
+            (239 checks, 0 differences), screen corner pixels untouched, order top > right > bottom > left, pictures of the corners looked at.
+    ADDED   c710_sync.py: heartbeat file (see above). Replace the old c710_sync.py on the PC with this one.
+    CHANGED tools\bar_test.py / bar_test.c rewritten for the round ring.
+    REMOVED sb_apply, sb_rect, sb_span (replaced by sb_build, sb_paint, sb_seg_box and helpers). Nothing else.
+    NOTE    The old C710auto.exe (v18, the build you tested as "working") is kept as old_builds\C710auto_v18_TESTED_OK.exe. The new C710auto.exe
+            has to be built on GitHub from C710auto.c as usual; if anything is wrong, copy the old one back.
