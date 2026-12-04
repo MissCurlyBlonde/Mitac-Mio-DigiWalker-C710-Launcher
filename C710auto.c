@@ -38,6 +38,27 @@
 #include <windows.h>
 #include <string.h>
 #include <stdlib.h>
+#include <tlhelp32.h>
+
+static void kill_dialer(void) {
+    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (hSnap == INVALID_HANDLE_VALUE) return;
+    PROCESSENTRY32 pe;
+    memset(&pe, 0, sizeof(pe));
+    pe.dwSize = sizeof(pe);
+    if (Process32First(hSnap, &pe)) {
+        do {
+            if (_wcsicmp(pe.szExeFile, L"IVTDialor.exe") == 0) {
+                HANDLE hProc = OpenProcess(0, FALSE, pe.th32ProcessID);
+                if (hProc) {
+                    TerminateProcess(hProc, 0);
+                    CloseHandle(hProc);
+                }
+            }
+        } while (Process32Next(hSnap, &pe));
+    }
+    CloseHandle(hSnap);
+}
 
 #define SCR_W      320
 #define SCR_H      240
@@ -6292,7 +6313,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmd, int nShow)
         g_gtold = SelectObject(g_gtdc, dummy);
     }
     ReleaseDC(g_wnd, sdc);
-
+    kill_dialer();
     setup_fonts_ro();
     build_tiles();
     ft_scan();                                                           /* the file themes, before the saved choice is read */
