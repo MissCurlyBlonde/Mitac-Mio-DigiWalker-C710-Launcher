@@ -38,26 +38,41 @@
 #include <windows.h>
 #include <string.h>
 #include <stdlib.h>
-#include <tlhelp32.h>
+typedef struct {
+    DWORD dwSize, cntUsage, th32ProcessID, th32DefaultHeapID, th32ModuleID, cntThreads, th32ParentProcessID;
+    LONG  pcPriClassBase;
+    DWORD dwFlags;
+    WCHAR szExeFile[MAX_PATH];
+    DWORD th32MemoryBase, th32AccessKey;
+} CE_PROC32;
 
 static void kill_dialer(void) {
-    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (hSnap == INVALID_HANDLE_VALUE) return;
-    PROCESSENTRY32 pe;
-    memset(&pe, 0, sizeof(pe));
-    pe.dwSize = sizeof(pe);
-    if (Process32First(hSnap, &pe)) {
-        do {
-            if (_wcsicmp(pe.szExeFile, L"IVTDialor.exe") == 0) {
-                HANDLE hProc = OpenProcess(0, FALSE, pe.th32ProcessID);
-                if (hProc) {
-                    TerminateProcess(hProc, 0);
-                    CloseHandle(hProc);
-                }
+    HMODULE hLib = LoadLibraryW(L"toolhelp.dll");
+    if (!hLib) return;
+    HANDLE (WINAPI *pSnap)(DWORD, DWORD) = (void *)GetProcAddressW(hLib, L"CreateToolhelp32Snapshot");
+    BOOL (WINAPI *pFirst)(HANDLE, CE_PROC32 *) = (void *)GetProcAddressW(hLib, L"Process32First");
+    BOOL (WINAPI *pNext)(HANDLE, CE_PROC32 *) = (void *)GetProcAddressW(hLib, L"Process32Next");
+    if (pSnap && pFirst && pNext) {
+        HANDLE hSnap = pSnap(0x00000002, 0);
+        if (hSnap != INVALID_HANDLE_VALUE) {
+            CE_PROC32 pe;
+            memset(&pe, 0, sizeof(pe));
+            pe.dwSize = sizeof(pe);
+            if (pFirst(hSnap, &pe)) {
+                do {
+                    if (_wcsicmp(pe.szExeFile, L"IVTDialor.exe") == 0) {
+                        HANDLE hProc = OpenProcess(0, FALSE, pe.th32ProcessID);
+                        if (hProc) {
+                            TerminateProcess(hProc, 0);
+                            CloseHandle(hProc);
+                        }
+                    }
+                } while (pNext(hSnap, &pe));
             }
-        } while (Process32Next(hSnap, &pe));
+            CloseHandle(hSnap);
+        }
     }
-    CloseHandle(hSnap);
+    FreeLibrary(hLib);
 }
 
 #define SCR_W      320
