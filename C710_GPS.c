@@ -1,0 +1,1471 @@
+/* === START SECTION 1 OF 8 === */
+#define UNICODE
+#define _UNICODE
+#define WIN32_LEAN_AND_MEAN
+
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+#define SCREEN_W           320
+#define SCREEN_H           240
+#define PI_F               3.14159265
+
+#define RGB565(r, g, b)    ((WORD)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | (((b) & 0xF8) >> 3)))
+
+typedef struct {
+    WORD bgTop, bgBot;
+    WORD cardTop, cardBot, cardBorder, cardSheen;
+    WORD accentBar1, accentBar2;
+    COLORREF txtPrimary, txtSecondary, txtAccent, txtGood, txtSpeed;
+} UiTheme;
+
+static const UiTheme g_themes[3] = {
+    { /* 0 = NIGHT */
+        RGB565(8, 12, 22),     RGB565(18, 26, 44),
+        RGB565(28, 39, 60),    RGB565(17, 24, 38),    RGB565(48, 66, 96),  RGB565(86, 114, 158),
+        RGB565(235, 190, 100), RGB565(56, 210, 155),
+        RGB(246, 249, 254),    RGB(158, 176, 204),    RGB(242, 202, 118),
+        RGB(56, 224, 162),     RGB(72, 204, 255)
+    },
+    { /* 1 = GOLDEN HOUR */
+        RGB565(28, 18, 48),    RGB565(68, 36, 58),
+        RGB565(54, 36, 74),    RGB565(34, 24, 50),    RGB565(112, 74, 106), RGB565(176, 116, 126),
+        RGB565(255, 196, 86),  RGB565(244, 114, 182),
+        RGB(255, 248, 238),    RGB(228, 198, 186),    RGB(255, 202, 96),
+        RGB(94, 236, 180),     RGB(118, 216, 255)
+    },
+    { /* 2 = DAYLIGHT */
+        RGB565(214, 230, 248), RGB565(186, 208, 234),
+        RGB565(255, 255, 255), RGB565(234, 242, 252), RGB565(156, 180, 210), RGB565(255, 255, 255),
+        RGB565(14, 132, 210),  RGB565(234, 154, 24),
+        RGB(14, 24, 42),       RGB(68, 86, 114),      RGB(178, 92, 10),
+        RGB(10, 132, 84),      RGB(10, 102, 186)
+    }
+};
+
+typedef struct {
+    const wchar_t *name;
+    double lat;
+    double lon;
+    int    elevM;
+    int    kmFromBv;
+} CorridorStop;
+
+static const CorridorStop g_stops[] = {
+    { L"Brasov",             45.6580, 25.6012,  600,   0 },
+    { L"Timisu de Jos",      45.5880, 25.6225,  720,  11 },
+    { L"Timisu de Sus",      45.5458, 25.5892,  840,  18 },
+    { L"Predeal",            45.5047, 25.5739, 1033,  25 },
+    { L"Azuga",              45.4453, 25.5553,  930,  33 },
+    { L"Busteni",            45.4117, 25.5369,  885,  37 },
+    { L"Poiana Tapului",     45.3853, 25.5447,  855,  41 },
+    { L"Sinaia",             45.3500, 25.5500,  800,  45 },
+    { L"Posada",             45.2842, 25.6136,  640,  55 },
+    { L"Comarnic",           45.2442, 25.6353,  560,  61 },
+    { L"Breaza",             45.1872, 25.6622,  495,  69 },
+    { L"Campina",            45.1281, 25.7383,  435,  78 },
+    { L"Banesti, Prahova",   45.1014, 25.7611,  390,  82 },
+    { L"Floresti, Prahova",  45.0253, 25.7989,  310,  92 },
+    { L"Baicoi",             45.0453, 25.8658,  305,  94 },
+    { L"Buda, Prahova",      44.9839, 25.9264,  215, 103 },
+    { L"Ploiesti",           44.9462, 26.0254,  155, 111 },
+    { L"Brazi, Prahova",     44.8475, 26.0144,  135, 122 },
+    { L"Crivina, Prahova",   44.7836, 26.0256,  120, 130 },
+    { L"Peris, Ilfov",       44.6833, 26.0167,  115, 141 },
+    { L"Scrovistea",         44.6461, 26.0114,  112, 145 },
+    { L"Buftea",             44.5633, 25.9489,  105, 152 },
+    { L"Mogosoaia",          44.5289, 26.0006,   98, 157 },
+    { L"Chitila",            44.5061, 25.9833,   95, 160 },
+    { L"Otopeni",            44.5500, 26.0700,   96, 154 },
+    { L"Baneasa, Bucuresti", 44.4925, 26.0811,   90, 161 },
+    { L"Bucuresti",          44.4465, 26.0745,   85, 166 }
+};
+#define NUM_STOPS (sizeof(g_stops) / sizeof(g_stops[0]))
+#define TOTAL_ROUTE_KM 166
+/* === END SECTION 1 OF 8 === */
+/* === START SECTION 2 OF 8 === */
+typedef struct {
+    int id;
+    int x, y, w, h;
+    const wchar_t *label;
+    WORD topCol, botCol;
+} PillBtn;
+
+enum { BTN_PAGE = 1, BTN_DEMO, BTN_SYNC, BTN_SCAN, BTN_EXIT };
+
+static PillBtn g_btns[] = {
+    { BTN_PAGE,  74, 6, 74, 24, L"1/2 ROUTE", RGB565(112, 82, 34), RGB565(72, 50, 18) },
+    { BTN_DEMO, 152, 6, 46, 24, L"DEMO",      RGB565(118, 52, 142),RGB565(76, 30, 96) },
+    { BTN_SYNC, 202, 6, 44, 24, L"SYNC",      RGB565(20, 114, 88), RGB565(12, 72, 54) },
+    { BTN_SCAN, 250, 6, 42, 24, L"SCAN",      RGB565(32, 76, 132), RGB565(20, 48, 86) },
+    { BTN_EXIT, 296, 6, 18, 24, L"X",         RGB565(142, 38, 44), RGB565(92, 22, 28) }
+};
+#define NUM_BTNS (sizeof(g_btns) / sizeof(g_btns[0]))
+
+static HDC     g_memDC      = NULL;
+static HBITMAP g_hBitmap    = NULL;
+static HBITMAP g_hOldBmp    = NULL;
+static HFONT   g_fntSmall   = NULL;
+static HFONT   g_fntBody    = NULL;
+static HFONT   g_fntMetric  = NULL;
+static HFONT   g_fntHero    = NULL;
+static HFONT   g_hOldFont   = NULL;
+static WORD   *g_pPixels    = NULL;
+
+static int     g_activePage    = 0;
+static int     g_touchStartX   = -1;
+static DWORD   g_animTick      = 0;
+static BOOL    g_dirty         = TRUE;
+static BOOL    g_demoMode      = FALSE;
+static int     g_demoStep      = 0;
+static BOOL    g_exitAfterSync = FALSE;
+
+static HANDLE  g_hGpsPort    = INVALID_HANDLE_VALUE;
+static int     g_gpsPortNum  = 0;
+static DWORD   g_gpsBaud     = 0;
+static int     g_readErrCnt  = 0;
+
+static BOOL    g_hasFix       = FALSE;
+static BOOL    g_hasValidTime = FALSE;
+static BOOL    g_isSummerTime = FALSE;
+static DWORD   g_lastSyncTick = 0;
+static SYSTEMTIME g_roSysTime;
+
+static int     g_sunriseMin = 455;
+static int     g_sunsetMin  = 995;
+static int     g_solarNoonMin = 725;
+static int     g_moonIllum  = 50;
+static int     g_curHour    = 21;
+static int     g_curMin     = 0;
+static int     g_themeMode  = 0;
+
+static int     g_satInUse    = 0;
+static int     g_satInView   = 0;
+static int     g_fixDim      = 1;
+static double  g_hdop        = 0.0;
+static double  g_curLat      = 45.6580;
+static double  g_curLon      = 25.6012;
+static double  g_prevLat     = 0.0;
+static double  g_prevLon     = 0.0;
+static double  g_tripKm      = 0.0;
+static int     g_speedKmh    = 0;
+static double  g_smoothSpd   = 75.0;
+static int     g_headingDeg  = 180;
+static BOOL    g_toBucuresti = TRUE;
+static int     g_altMeters   = 600;
+static int     g_routeKm     = 0;
+
+/* CFR Station Arrival Timestamps: BV, PRE, SIN, PL, B */
+static BOOL    g_keyVisited[5] = { FALSE, FALSE, FALSE, FALSE, FALSE };
+static wchar_t g_keyArrTime[5][8] = { L"--:--", L"--:--", L"--:--", L"--:--", L"--:--" };
+
+static wchar_t g_placeText[48]  = L"Brasov";
+static wchar_t g_coordText[48]  = L"45.65800 N   25.60120 E";
+static wchar_t g_timeText[44]   = L"--:--:-- EET";
+static wchar_t g_sunText[48]    = L"Rise --:--  |  Set --:--";
+static wchar_t g_moonText[48]   = L"Moon --%  |  Noon --:--";
+static wchar_t g_etaText[56]    = L"ETA Bucuresti: --h --m";
+static wchar_t g_footText[64]   = L"Brasov Home  |  Tap DEMO or take outside";
+
+static char    g_nmeaLine[128];
+static int     g_nmeaPos = 0;
+/* === END SECTION 2 OF 8 === */
+/* === START SECTION 3 OF 8 === */
+static int DaysInMonth(int y, int m) {
+    static const int md[12] = { 31,28,31,30,31,30,31,31,30,31,30,31 };
+    if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || (y % 400 == 0))) return 29;
+    return md[m - 1];
+}
+
+static void AddDays(int *y, int *m, int *d, int days) {
+    while (days > 0) {
+        (*d)++;
+        if (*d > DaysInMonth(*y, *m)) {
+            *d = 1;
+            (*m)++;
+            if (*m > 12) { *m = 1; (*y)++; }
+        }
+        days--;
+    }
+}
+
+static int DayOfYear(int y, int m, int d) {
+    int doy = d;
+    for (int i = 1; i < m; i++) doy += DaysInMonth(y, i);
+    return doy;
+}
+
+static int DayOfWeek(int y, int m, int d) {
+    static const int t[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
+    if (m < 3) y -= 1;
+    return (y + y/4 - y/100 + y/400 + t[m-1] + d) % 7;
+}
+
+static int LastSundayOfMonth(int y, int m) {
+    int lastDay = DaysInMonth(y, m);
+    return lastDay - DayOfWeek(y, m, lastDay);
+}
+
+static BOOL FormatRomanianTime(int *y, int *m, int *d, int *hh, int *mm, int *ss) {
+    BOOL isSummer = FALSE;
+    if (*m > 3 && *m < 10) {
+        isSummer = TRUE;
+    } else if (*m == 3) {
+        int ls = LastSundayOfMonth(*y, 3);
+        if (*d > ls || (*d == ls && *hh >= 1)) isSummer = TRUE;
+    } else if (*m == 10) {
+        int ls = LastSundayOfMonth(*y, 10);
+        if (*d < ls || (*d == ls && *hh < 1)) isSummer = TRUE;
+    }
+
+    *hh += isSummer ? 3 : 2;
+    if (*hh >= 24) {
+        *hh -= 24;
+        AddDays(y, m, d, 1);
+    }
+    return isSummer;
+}
+
+static void UpdateSolarTheme(int hh, int mm) {
+    g_curHour = hh % 24;
+    g_curMin  = mm % 60;
+    int nowMin = g_curHour * 60 + g_curMin;
+
+    if (abs(nowMin - g_sunriseMin) <= 45 || abs(nowMin - g_sunsetMin) <= 45) {
+        g_themeMode = 1;
+    } else if (nowMin > g_sunriseMin + 45 && nowMin < g_sunsetMin - 45) {
+        g_themeMode = 2;
+    } else {
+        g_themeMode = 0;
+    }
+}
+
+static void ComputeAlmanac(double lat, double lon, int y, int m, int d, BOOL summer) {
+    int doy = DayOfYear(y, m, d);
+    double gamma = (2.0 * PI_F / 365.0) * (doy - 1);
+    double eqtime = 229.18 * (0.000075 + 0.001868 * cos(gamma) - 0.032077 * sin(gamma)
+                            - 0.014615 * cos(2 * gamma) - 0.040849 * sin(2 * gamma));
+    double decl = 0.006918 - 0.399912 * cos(gamma) + 0.070257 * sin(gamma)
+                - 0.006758 * cos(2 * gamma) + 0.000907 * sin(2 * gamma)
+                - 0.002697 * cos(3 * gamma) + 0.001480 * sin(3 * gamma);
+
+    double latRad = lat * PI_F / 180.0;
+    double zenRad = 90.833 * PI_F / 180.0;
+    double cosHa = (cos(zenRad) / (cos(latRad) * cos(decl))) - tan(latRad) * tan(decl);
+    if (cosHa > 1.0) cosHa = 1.0;
+    if (cosHa < -1.0) cosHa = -1.0;
+    double haDeg = acos(cosHa) * 180.0 / PI_F;
+
+    int tzOffsetMin = (summer ? 3 : 2) * 60;
+    int noonMin = (int)(720.0 - 4.0 * lon - eqtime + tzOffsetMin + 0.5);
+    int riseMin = (int)(720.0 - 4.0 * (lon + haDeg) - eqtime + tzOffsetMin + 0.5);
+    int setMin  = (int)(720.0 - 4.0 * (lon - haDeg) - eqtime + tzOffsetMin + 0.5);
+
+    if (noonMin < 0) noonMin += 1440;
+    if (riseMin < 0) riseMin += 1440;
+    if (setMin < 0) setMin += 1440;
+    g_solarNoonMin = noonMin % 1440;
+    g_sunriseMin   = riseMin % 1440;
+    g_sunsetMin    = setMin % 1440;
+
+    wsprintfW(g_sunText, L"Rise %02d:%02d | Set %02d:%02d",
+              g_sunriseMin / 60, g_sunriseMin % 60,
+              g_sunsetMin / 60, g_sunsetMin % 60);
+
+    /* Lunar Illumination % (Synodic period 29.53058867 days from known New Moon 2000-01-06) */
+    long totalDays = (long)(y - 2000) * 365 + (y - 2000) / 4 + doy - 6;
+    double age = fmod((double)totalDays, 29.53058867);
+    if (age < 0.0) age += 29.53058867;
+    double phaseAngle = (age / 29.53058867) * 2.0 * PI_F;
+    g_moonIllum = (int)(((1.0 - cos(phaseAngle)) * 50.0) + 0.5);
+
+    wsprintfW(g_moonText, L"Moon %d%% | Noon %02d:%02d",
+              g_moonIllum, g_solarNoonMin / 60, g_solarNoonMin % 60);
+}
+
+static void LogStationArrival(int keyIdx, const wchar_t *stationName, int hh, int mm) {
+    if (g_keyVisited[keyIdx]) return;
+    g_keyVisited[keyIdx] = TRUE;
+    wsprintfW(g_keyArrTime[keyIdx], L"%02d:%02d", hh, mm);
+
+    if (g_demoMode) return;
+
+    HANDLE hFile = CreateFileW(L"\\Storage Card\\train_log.txt", GENERIC_WRITE, FILE_SHARE_READ,
+                               NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hFile != INVALID_HANDLE_VALUE) {
+        SetFilePointer(hFile, 0, NULL, FILE_END);
+        char line[96], nameA[40];
+        WideCharToMultiByte(CP_ACP, 0, stationName, -1, nameA, sizeof(nameA), NULL, NULL);
+        _snprintf(line, sizeof(line) - 1, "%04d-%02d-%02d %02d:%02d  -  %s\r\n",
+                  g_roSysTime.wYear, g_roSysTime.wMonth, g_roSysTime.wDay, hh, mm, nameA);
+        line[sizeof(line) - 1] = '\0';
+        DWORD w = 0;
+        WriteFile(hFile, line, (DWORD)strlen(line), &w, NULL);
+        CloseHandle(hFile);
+    }
+}
+
+static void UpdateEtaDisplay(void) {
+    int remKm = g_toBucuresti ? (TOTAL_ROUTE_KM - g_routeKm) : g_routeKm;
+    if (remKm < 0) remKm = 0;
+
+    const wchar_t *dest = g_toBucuresti ? L"Bucuresti" : L"Brasov";
+    if (remKm <= 2) {
+        wsprintfW(g_etaText, L"At %s (%d km)", dest, g_routeKm);
+        return;
+    }
+
+    double effSpeed = (g_speedKmh >= 10) ? g_smoothSpd : 75.0;
+    int totalMins = (int)(((double)remKm / effSpeed) * 60.0 + 0.5);
+    int hrs = totalMins / 60;
+    int mins = totalMins % 60;
+
+    if (hrs > 0) {
+        wsprintfW(g_etaText, L"ETA %s: %dh %02dm (%d km)", dest, hrs, mins, remKm);
+    } else {
+        wsprintfW(g_etaText, L"ETA %s: %d min (%d km)", dest, mins, remKm);
+    }
+}
+
+static void SyncSystemAndLauncherClock(BOOL isAuto) {
+    if (g_demoMode) {
+        if (!isAuto) wcscpy(g_footText, L"Exit DEMO mode before syncing clock");
+        return;
+    }
+    if (!g_hasValidTime) {
+        if (!isAuto) wcscpy(g_footText, L"Wait for GPS clock before syncing");
+        return;
+    }
+
+    if (SetLocalTime(&g_roSysTime)) {
+        const wchar_t *paths[] = {
+            L"\\Storage Card\\launcher_time.txt",
+            L"\\My Flash Disk\\launcher_time.txt"
+        };
+        for (int i = 0; i < 2; i++) {
+            HANDLE hFile = CreateFileW(paths[i], GENERIC_WRITE, FILE_SHARE_READ, NULL,
+                                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (hFile != INVALID_HANDLE_VALUE) {
+                char buf[64];
+                _snprintf(buf, sizeof(buf) - 1, "%04d-%02d-%02d %02d:%02d:%02d\r\n",
+                          g_roSysTime.wYear, g_roSysTime.wMonth, g_roSysTime.wDay,
+                          g_roSysTime.wHour, g_roSysTime.wMinute, g_roSysTime.wSecond);
+                buf[sizeof(buf) - 1] = '\0';
+                DWORD written = 0;
+                WriteFile(hFile, buf, (DWORD)strlen(buf), &written, NULL);
+                CloseHandle(hFile);
+            }
+        }
+        SendNotifyMessageW(HWND_BROADCAST, WM_TIMECHANGE, 0, 0);
+        g_lastSyncTick = GetTickCount();
+
+        wsprintfW(g_footText, L"%s: %02d:%02d:%02d",
+                  isAuto ? L"Auto-Synced Launcher" : L"Synced Launcher",
+                  g_roSysTime.wHour, g_roSysTime.wMinute, g_roSysTime.wSecond);
+    } else if (!isAuto) {
+        wsprintfW(g_footText, L"Sync failed (Error %lu)", GetLastError());
+    }
+}
+/* === END SECTION 3 OF 8 === */
+
+/* === START SECTION 4 OF 8 === */
+static void UpdateCoordString(double lat, char ns, double lon, char ew) {
+    int latW = (int)fabs(lat), latF = (int)((fabs(lat) - latW) * 100000.0);
+    int lonW = (int)fabs(lon), lonF = (int)((fabs(lon) - lonW) * 100000.0);
+    wsprintfW(g_coordText, L"%d.%05d %c   %d.%05d %c",
+              latW, latF, ns ? ns : L'N', lonW, lonF, ew ? ew : L'E');
+}
+
+static void CheckStationMilestones(int hh, int mm) {
+    static const int keyKm[5] = { 0, 25, 45, 111, 166 };
+    static const wchar_t *keyNames[5] = { L"Brasov", L"Predeal", L"Sinaia", L"Ploiesti", L"Bucuresti" };
+    for (int k = 0; k < 5; k++) {
+        if (abs(g_routeKm - keyKm[k]) <= 3) {
+            LogStationArrival(k, keyNames[k], hh, mm);
+        }
+    }
+}
+
+static void StepDemoSimulation(void) {
+    g_demoStep++;
+    if (g_demoStep == 1) {
+        for (int k = 0; k < 5; k++) {
+            g_keyVisited[k] = FALSE;
+            wcscpy(g_keyArrTime[k], L"--:--");
+        }
+    }
+    int idx = (g_demoStep / 3) % (int)NUM_STOPS;
+    const CorridorStop *st = &g_stops[idx];
+
+    g_hasFix      = TRUE;
+    g_curLat      = st->lat;
+    g_curLon      = st->lon;
+    g_altMeters   = st->elevM;
+    g_routeKm     = st->kmFromBv;
+    g_tripKm      = (double)st->kmFromBv;
+    g_speedKmh    = (st->elevM > 700) ? 72 : 104;
+    g_smoothSpd   = (double)g_speedKmh;
+    g_toBucuresti = TRUE;
+    g_satInUse    = 8;
+    g_satInView   = 12;
+    g_fixDim      = 3;
+    g_hdop        = 0.9;
+
+    wsprintfW(g_placeText, L"%s", st->name);
+    UpdateCoordString(g_curLat, 'N', g_curLon, 'E');
+    UpdateEtaDisplay();
+
+    int simTotalMin = (420 + (g_demoStep * 10)) % 1440;
+    int hh = simTotalMin / 60;
+    int mm = simTotalMin % 60;
+    int ss = (g_demoStep * 17) % 60;
+
+    CheckStationMilestones(hh, mm);
+    ComputeAlmanac(g_curLat, g_curLon, 2026, 12, 5, FALSE);
+    UpdateSolarTheme(hh, mm);
+
+    wsprintfW(g_timeText, L"2026-12-05  %02d:%02d:%02d EET", hh, mm, ss);
+    wsprintfW(g_footText, L"DEMO MODE  |  Tap LIVE to return to GPS");
+    g_dirty = TRUE;
+}
+
+static void UpdatePositionMetrics(double lat, double lon) {
+    double lonScale = 111.320 * cos(lat * PI_F / 180.0);
+
+    if (g_prevLat != 0.0 && g_prevLon != 0.0) {
+        double dLat = (lat - g_prevLat) * 111.132;
+        double dLon = (lon - g_prevLon) * lonScale;
+        double step = sqrt(dLat * dLat + dLon * dLon);
+        if (step > 0.005 && step < 2.0) g_tripKm += step;
+    }
+    g_prevLat = lat;
+    g_prevLon = lon;
+
+    double bestDistSq = 999999999.0;
+    int bestIdx = 0;
+    for (int i = 0; i < (int)NUM_STOPS; i++) {
+        double dLat = (g_stops[i].lat - lat) * 111.132;
+        double dLon = (g_stops[i].lon - lon) * lonScale;
+        double dSq = dLat * dLat + dLon * dLon;
+        if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestIdx = i;
+        }
+    }
+
+    int newKm = g_stops[bestIdx].kmFromBv;
+    if (newKm > g_routeKm) g_toBucuresti = TRUE;
+    else if (newKm < g_routeKm) g_toBucuresti = FALSE;
+    else if (g_speedKmh >= 10) {
+        g_toBucuresti = (g_headingDeg >= 95 && g_headingDeg <= 265);
+    }
+    g_routeKm = newKm;
+
+    int km = (int)(sqrt(bestDistSq) + 0.5);
+    /* Always treat Brasov metro area (within 10 km) as Brasov hometown */
+    if (bestIdx == 0 && km <= 10) {
+        wcscpy(g_placeText, L"Brasov");
+    } else if (km <= 3) {
+        wsprintfW(g_placeText, L"%s", g_stops[bestIdx].name);
+    } else {
+        wsprintfW(g_placeText, L"%s (%d km)", g_stops[bestIdx].name, km);
+    }
+
+    UpdateEtaDisplay();
+
+    if (g_hasValidTime) {
+        CheckStationMilestones(g_roSysTime.wHour, g_roSysTime.wMinute);
+        ComputeAlmanac(lat, lon, g_roSysTime.wYear, g_roSysTime.wMonth,
+                       g_roSysTime.wDay, g_isSummerTime);
+        UpdateSolarTheme(g_roSysTime.wHour, g_roSysTime.wMinute);
+    }
+}
+
+static double ParseNmeaDeg(const char *raw, char hemi) {
+    double val = atof(raw);
+    int deg = (int)(val / 100.0);
+    double mins = val - (deg * 100.0);
+    double dec = deg + (mins / 60.0);
+    if (hemi == 'S' || hemi == 'W') dec = -dec;
+    return dec;
+}
+
+static int SplitCSV(char *line, char **fields, int maxFields) {
+    int count = 0;
+    fields[count++] = line;
+    for (char *p = line; *p && count < maxFields; p++) {
+        if (*p == ',') {
+            *p = '\0';
+            fields[count++] = p + 1;
+        } else if (*p == '*') {
+            *p = '\0';
+            break;
+        }
+    }
+    return count;
+}
+
+static void ParseNmeaSentence(char *line) {
+    char *f[22];
+    int n = SplitCSV(line, f, 22);
+    if (n < 4) return;
+
+    if (strstr(f[0], "GGA") && n >= 10) {
+        int fixQ = atoi(f[6]);
+        g_satInUse = atoi(f[7]);
+        if (f[8][0]) g_hdop = atof(f[8]);
+        if (f[9][0]) g_altMeters = (int)(atof(f[9]) + 0.5);
+
+        if (fixQ > 0 && f[2][0] && f[4][0]) {
+            g_hasFix = TRUE;
+            g_curLat = ParseNmeaDeg(f[2], f[3][0]);
+            g_curLon = ParseNmeaDeg(f[4], f[5][0]);
+            UpdateCoordString(g_curLat, f[3][0], g_curLon, f[5][0]);
+            UpdatePositionMetrics(g_curLat, g_curLon);
+        } else {
+            g_hasFix = FALSE;
+        }
+    } else if (strstr(f[0], "GSA") && n >= 3) {
+        g_fixDim = atoi(f[2]);
+    } else if (strstr(f[0], "GSV") && n >= 4) {
+        g_satInView = atoi(f[3]);
+    } else if (strstr(f[0], "RMC") && n >= 10) {
+        if (f[7][0]) {
+            double knots = atof(f[7]);
+            g_speedKmh = (int)(knots * 1.852 + 0.5);
+            if (g_speedKmh >= 10) {
+                g_smoothSpd = (g_smoothSpd * 0.8) + ((double)g_speedKmh * 0.2);
+            }
+        }
+        if (f[8][0]) {
+            g_headingDeg = ((int)(atof(f[8]) + 0.5)) % 360;
+        }
+        if (f[2][0] == 'A' && f[3][0] && f[5][0]) {
+            g_hasFix = TRUE;
+            g_curLat = ParseNmeaDeg(f[3], f[4][0]);
+            g_curLon = ParseNmeaDeg(f[5], f[6][0]);
+            UpdateCoordString(g_curLat, f[4][0], g_curLon, f[6][0]);
+            UpdatePositionMetrics(g_curLat, g_curLon);
+        }
+        if (strlen(f[1]) >= 6 && strlen(f[9]) >= 6) {
+            int hh = (f[1][0]-'0')*10 + (f[1][1]-'0');
+            int mm = (f[1][2]-'0')*10 + (f[1][3]-'0');
+            int ss = (f[1][4]-'0')*10 + (f[1][5]-'0');
+            int dd = (f[9][0]-'0')*10 + (f[9][1]-'0');
+            int mo = (f[9][2]-'0')*10 + (f[9][3]-'0');
+            int yy = 2000 + (f[9][4]-'0')*10 + (f[9][5]-'0');
+            while (yy < 2025) AddDays(&yy, &mo, &dd, 7168);
+            g_isSummerTime = FormatRomanianTime(&yy, &mo, &dd, &hh, &mm, &ss);
+
+            memset(&g_roSysTime, 0, sizeof(g_roSysTime));
+            g_roSysTime.wYear   = (WORD)yy;
+            g_roSysTime.wMonth  = (WORD)mo;
+            g_roSysTime.wDay    = (WORD)dd;
+            g_roSysTime.wHour   = (WORD)hh;
+            g_roSysTime.wMinute = (WORD)mm;
+            g_roSysTime.wSecond = (WORD)ss;
+            g_hasValidTime = TRUE;
+
+            ComputeAlmanac(g_curLat, g_curLon, yy, mo, dd, g_isSummerTime);
+            UpdateSolarTheme(hh, mm);
+
+            wsprintfW(g_timeText, L"%04d-%02d-%02d  %02d:%02d:%02d %s",
+                      yy, mo, dd, hh, mm, ss, g_isSummerTime ? L"EEST" : L"EET");
+
+            if (g_lastSyncTick == 0 || (GetTickCount() - g_lastSyncTick) > 900000UL) {
+                SyncSystemAndLauncherClock(TRUE);
+            }
+        }
+    }
+}
+/* === END SECTION 4 OF 8 === */
+
+/* === START SECTION 5 OF 8 === */
+static void CloseGpsPort(void) {
+    if (g_hGpsPort != INVALID_HANDLE_VALUE) {
+        CloseHandle(g_hGpsPort);
+        g_hGpsPort = INVALID_HANDLE_VALUE;
+    }
+}
+
+static void AutoFindGps(void) {
+    CloseGpsPort();
+    g_hasFix = FALSE;
+    g_satInUse = 0;
+    g_satInView = 0;
+    g_readErrCnt = 0;
+
+    static const int ports[] = { 2, 1, 3, 4, 5, 6, 7 };
+    static const DWORD bauds[] = { 4800, 57600, 9600, 38400 };
+
+    for (int p = 0; p < 7; p++) {
+        wchar_t name[16];
+        wsprintfW(name, L"COM%d:", ports[p]);
+        HANDLE h = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+        if (h == INVALID_HANDLE_VALUE) continue;
+
+        COMMTIMEOUTS to = { MAXDWORD, 0, 0, 0, 0 };
+        SetCommTimeouts(h, &to);
+
+        for (int b = 0; b < 4; b++) {
+            DCB dcb;
+            memset(&dcb, 0, sizeof(dcb));
+            dcb.DCBlength = sizeof(dcb);
+            GetCommState(h, &dcb);
+            dcb.BaudRate = bauds[b];
+            dcb.ByteSize = 8;
+            dcb.Parity   = NOPARITY;
+            dcb.StopBits = ONESTOPBIT;
+            SetCommState(h, &dcb);
+            PurgeComm(h, PURGE_RXCLEAR | PURGE_TXCLEAR);
+
+            Sleep(450);
+            char buf[128];
+            DWORD got = 0;
+            if (ReadFile(h, buf, sizeof(buf) - 1, &got, NULL) && got > 0) {
+                buf[got] = '\0';
+                if (strchr(buf, '$') != NULL) {
+                    g_hGpsPort = h;
+                    g_gpsPortNum = ports[p];
+                    g_gpsBaud = bauds[b];
+                    wsprintfW(g_footText, L"GPS on COM%d: - Take outside or tap DEMO", g_gpsPortNum);
+                    g_dirty = TRUE;
+                    return;
+                }
+            }
+        }
+        CloseHandle(h);
+    }
+
+    wcscpy(g_footText, L"Tap DEMO indoors or SCAN outdoors");
+    g_dirty = TRUE;
+}
+
+static void PollGpsData(void) {
+    if (g_hGpsPort == INVALID_HANDLE_VALUE) return;
+
+    char buf[256];
+    DWORD got = 0;
+    if (!ReadFile(g_hGpsPort, buf, sizeof(buf), &got, NULL)) {
+        if (++g_readErrCnt >= 5) AutoFindGps();
+        return;
+    }
+
+    g_readErrCnt = 0;
+    if (got > 0) {
+        g_dirty = TRUE;
+        for (DWORD i = 0; i < got; i++) {
+            char c = buf[i];
+            if (c == '$') {
+                g_nmeaPos = 0;
+                g_nmeaLine[g_nmeaPos++] = c;
+            } else if (c == '\r' || c == '\n') {
+                if (g_nmeaPos > 6) {
+                    g_nmeaLine[g_nmeaPos] = '\0';
+                    ParseNmeaSentence(g_nmeaLine);
+                }
+                g_nmeaPos = 0;
+            } else if (g_nmeaPos > 0 && g_nmeaPos < 126) {
+                g_nmeaLine[g_nmeaPos++] = c;
+            }
+        }
+    }
+}
+
+static WORD Lerp565(WORD c1, WORD c2, int num, int den) {
+    int r1 = (c1 >> 11) & 0x1F, g1 = (c1 >> 5) & 0x3F, b1 = c1 & 0x1F;
+    int r2 = (c2 >> 11) & 0x1F, g2 = (c2 >> 5) & 0x3F, b2 = c2 & 0x1F;
+    int r = r1 + ((r2 - r1) * num) / den;
+    int g = g1 + ((g2 - g1) * num) / den;
+    int b = b1 + ((b2 - b1) * num) / den;
+    return (WORD)((r << 11) | (g << 5) | b);
+}
+
+static void FB_GradRect(int x, int y, int w, int h, WORD topCol, WORD botCol) {
+    if (!g_pPixels) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > SCREEN_W) w = SCREEN_W - x;
+    if (y + h > SCREEN_H) h = SCREEN_H - y;
+    if (w <= 0 || h <= 0) return;
+
+    for (int row = 0; row < h; row++) {
+        WORD col = (h > 1) ? Lerp565(topCol, botCol, row, h - 1) : topCol;
+        WORD *dst = g_pPixels + ((y + row) * SCREEN_W) + x;
+        for (int cx = 0; cx < w; cx++) dst[cx] = col;
+    }
+}
+
+static void FB_GradRectH(int x, int y, int w, int h, WORD leftCol, WORD rightCol) {
+    if (!g_pPixels) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > SCREEN_W) w = SCREEN_W - x;
+    if (y + h > SCREEN_H) h = SCREEN_H - y;
+    if (w <= 0 || h <= 0) return;
+
+    for (int colIdx = 0; colIdx < w; colIdx++) {
+        WORD col = (w > 1) ? Lerp565(leftCol, rightCol, colIdx, w - 1) : leftCol;
+        WORD *dst = g_pPixels + (y * SCREEN_W) + x + colIdx;
+        for (int row = 0; row < h; row++) {
+            *dst = col;
+            dst += SCREEN_W;
+        }
+    }
+}
+
+static void FB_RichCard(int x, int y, int w, int h, const UiTheme *th, BOOL accentStripe) {
+    FB_GradRect(x + 2, y, w - 4, 1, th->cardSheen, th->cardSheen);
+    FB_GradRect(x + 1, y + 1, w - 2, 1, th->cardTop, th->cardTop);
+    FB_GradRect(x, y + 2, 1, h - 4, th->cardBorder, th->cardBorder);
+    FB_GradRect(x + w - 1, y + 2, 1, h - 4, th->cardBorder, th->cardBorder);
+    FB_GradRect(x + 1, y + 2, w - 2, h - 4, th->cardTop, th->cardBot);
+    FB_GradRect(x + 1, y + h - 2, w - 2, 1, th->cardBorder, th->cardBorder);
+    FB_GradRect(x + 2, y + h - 1, w - 4, 1, th->cardBorder, th->cardBorder);
+
+    if (accentStripe) {
+        FB_GradRectH(x + 2, y + 1, w - 4, 2, th->accentBar1, th->accentBar2);
+    }
+}
+
+static void FB_Pill(int x, int y, int w, int h, WORD cTop, WORD cBot) {
+    FB_GradRect(x + 2, y, w - 4, 1, cTop, cTop);
+    FB_GradRect(x + 1, y + 1, w - 2, h - 2, cTop, cBot);
+    FB_GradRect(x + 2, y + h - 1, w - 4, 1, cBot, cBot);
+}
+
+static void FB_Circle(int cx, int cy, int r, WORD col) {
+    for (int dy = -r; dy <= r; dy++) {
+        int py = cy + dy;
+        if (py < 0 || py >= SCREEN_H) continue;
+        for (int dx = -r; dx <= r; dx++) {
+            if (dx * dx + dy * dy <= r * r) {
+                int px = cx + dx;
+                if (px >= 0 && px < SCREEN_W) g_pPixels[py * SCREEN_W + px] = col;
+            }
+        }
+    }
+}
+/* === END SECTION 5 OF 8 === */
+
+/* === START SECTION 6 OF 8 === */
+static void DrawSmoothStar(int cx, int cy, int brightness) {
+    if (cx < 2 || cx >= SCREEN_W - 2 || cy < 2 || cy >= SCREEN_H - 2 || brightness <= 0) return;
+    int core = 120 + (brightness * 135) / 100;
+    int halo = 40 + (brightness * 160) / 100;
+    WORD cCore = RGB565(core, core, 255);
+    WORD cHalo = RGB565(halo / 2, halo, 220);
+
+    g_pPixels[cy * SCREEN_W + cx] = cCore;
+    if (brightness > 35) {
+        g_pPixels[(cy - 1) * SCREEN_W + cx] = cHalo;
+        g_pPixels[(cy + 1) * SCREEN_W + cx] = cHalo;
+        g_pPixels[cy * SCREEN_W + (cx - 1)] = cHalo;
+        g_pPixels[cy * SCREEN_W + (cx + 1)] = cHalo;
+    }
+    if (brightness > 75) {
+        g_pPixels[(cy - 2) * SCREEN_W + cx] = cHalo;
+        g_pPixels[(cy + 2) * SCREEN_W + cx] = cHalo;
+        g_pPixels[cy * SCREEN_W + (cx - 2)] = cHalo;
+        g_pPixels[cy * SCREEN_W + (cx + 2)] = cHalo;
+    }
+}
+
+static void DrawLine565(int x0, int y0, int x1, int y1, WORD col) {
+    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        if (x0 >= 0 && x0 < SCREEN_W && y0 >= 0 && y0 < SCREEN_H) {
+            g_pPixels[y0 * SCREEN_W + x0] = col;
+        }
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+
+/* PAGE 1: 60 FPS Sky Viewport */
+static void DrawLargeSkyViewport(int x, int y, int w, int h, int hour, DWORD tick) {
+    int riseH = g_sunriseMin / 60;
+    int setH  = g_sunsetMin / 60;
+    BOOL isDay = (hour >= riseH && hour <= setH);
+
+    WORD skyTop, skyBot;
+    if (hour == riseH || hour == setH) {
+        skyTop = RGB565(52, 38, 96);
+        skyBot = RGB565(242, 134, 62);
+    } else if (isDay) {
+        skyTop = RGB565(24, 124, 218);
+        skyBot = RGB565(132, 206, 252);
+    } else {
+        skyTop = RGB565(10, 16, 36);
+        skyBot = RGB565(26, 42, 78);
+    }
+
+    FB_GradRect(x, y, w, h, skyTop, skyBot);
+
+    if (isDay) {
+        int span = (setH > riseH) ? (setH - riseH) : 12;
+        int pos = hour - riseH;
+        int sx = x + 10 + (pos * (w - 20)) / span;
+        double arc = sin(((double)pos / (double)span) * PI_F);
+        int sy = (y + h - 8) - (int)(arc * (h - 16));
+
+        int pulse = (int)(2.0 * sin((double)tick * 0.08));
+        FB_Circle(sx, sy, 11 + pulse, RGB565(255, 180, 56));
+        FB_Circle(sx, sy, 8 + (pulse / 2), RGB565(255, 214, 86));
+        FB_Circle(sx, sy, 5, RGB565(255, 250, 200));
+
+        int drift = (int)((tick / 4) % (w + 24)) - 12;
+        int cx = x + drift;
+        int cy = y + h - 11;
+        FB_Circle(cx - 5, cy, 4, RGB565(242, 248, 255));
+        FB_Circle(cx, cy - 2, 5, RGB565(255, 255, 255));
+        FB_Circle(cx + 6, cy, 4, RGB565(242, 248, 255));
+    } else {
+        int nightHour = (hour > setH) ? (hour - setH) : (hour + (24 - setH));
+        int nightSpan = 24 - (setH - riseH);
+        if (nightSpan < 6) nightSpan = 12;
+        int mx = x + 12 + ((nightHour % nightSpan) * (w - 24)) / nightSpan;
+        int my = y + 14 + ((hour % 3) * 3);
+
+        FB_Circle(mx, my, 10, RGB565(42, 62, 108));
+        FB_Circle(mx, my, 8, RGB565(248, 248, 214));
+        WORD cutCol = Lerp565(skyTop, skyBot, my - y, h);
+        FB_Circle(mx + 4, my - 2, 7, cutCol);
+
+        static const int sxOff[6] = { 10, 24, 40, 56, 66, 18 };
+        static const int syOff[6] = {  8, 26,  9, 27, 14, 34 };
+        for (int s = 0; s < 6; s++) {
+            int starX = x + ((sxOff[s] + hour * 5) % (w - 8)) + 4;
+            int starY = y + syOff[s];
+            double wave = 0.5 + 0.5 * sin((double)tick * 0.11 + (double)s * 1.3);
+            DrawSmoothStar(starX, starY, (int)(wave * 100.0));
+        }
+    }
+
+    FB_GradRect(x, y + h - 4, w, 4, RGB565(14, 22, 36), RGB565(10, 16, 26));
+}
+
+static int GetZodiacIndex(int m, int d) {
+    if ((m == 3 && d >= 21) || (m == 4 && d <= 19)) return 0;  /* Aries */
+    if ((m == 4 && d >= 20) || (m == 5 && d <= 20)) return 1;  /* Taurus */
+    if ((m == 5 && d >= 21) || (m == 6 && d <= 20)) return 2;  /* Gemini */
+    if ((m == 6 && d >= 21) || (m == 7 && d <= 22)) return 3;  /* Cancer */
+    if ((m == 7 && d >= 23) || (m == 8 && d <= 22)) return 4;  /* Leo */
+    if ((m == 8 && d >= 23) || (m == 9 && d <= 22)) return 5;  /* Virgo */
+    if ((m == 9 && d >= 23) || (m == 10 && d <= 22)) return 6; /* Libra */
+    if ((m == 10 && d >= 23) || (m == 11 && d <= 21)) return 7;/* Scorpio */
+    if ((m == 11 && d >= 22) || (m == 12 && d <= 21)) return 8;/* Sagittarius */
+    if ((m == 12 && d >= 22) || (m == 1 && d <= 19)) return 9; /* Capricorn */
+    if ((m == 1 && d >= 20) || (m == 2 && d <= 18)) return 10; /* Aquarius */
+    return 11; /* Pisces */
+}
+
+/* PAGE 3: 3D Spherical Shaded Lunar Globe + Live Zodiac Constellation */
+static void DrawObservatoryMoonBox(int x, int y, int w, int h, DWORD slowTick) {
+    WORD spaceTop = RGB565(7, 11, 24);
+    WORD spaceBot = RGB565(18, 28, 54);
+    FB_GradRect(x, y, w, h, spaceTop, spaceBot);
+
+    /* Left half of Observatory: 3D Spherical Shaded Moon with Craters & Earthshine */
+    int mcx = x + 36;
+    int mcy = y + (h / 2);
+    int mr  = 27;
+
+    double phaseRad = ((double)g_moonIllum / 100.0) * PI_F;
+    double lx = sin(phaseRad);
+    double lz = -cos(phaseRad);
+
+    for (int dy = -mr - 5; dy <= mr + 5; dy++) {
+        int py = mcy + dy;
+        if (py < y || py >= y + h) continue;
+        for (int dx = -mr - 5; dx <= mr + 5; dx++) {
+            int px = mcx + dx;
+            if (px < x || px >= x + w) continue;
+            int d2 = dx * dx + dy * dy;
+            if (d2 > mr * mr) {
+                /* Soft atmospheric moon glow outside limb */
+                if (d2 <= (mr + 5) * (mr + 5)) {
+                    int halo = 26 - (int)(sqrt((double)d2) - mr) * 4;
+                    if (halo > 4) g_pPixels[py * SCREEN_W + px] = RGB565(halo, halo + 10, halo * 2 + 24);
+                }
+                continue;
+            }
+
+            double nx = (double)dx / (double)mr;
+            double ny = (double)dy / (double)mr;
+            double nz = sqrt(1.0 - nx * nx - ny * ny);
+
+            /* Procedural lunar maria (dark basalt plains) & bright highlands */
+            double mare = sin(nx * 3.8 + 0.6) * cos(ny * 3.4 - 0.4) + 0.5 * sin((nx + ny) * 5.2);
+            double albedo = (mare > 0.25) ? 0.72 : 1.0;
+
+            /* Bright crater highlight near south pole (Tycho) */
+            if ((dx - 3)*(dx - 3) + (dy - 14)*(dy - 14) < 12) albedo = 1.15;
+            if ((dx + 9)*(dx + 9) + (dy + 6)*(dy + 6) < 20) albedo = 0.66;
+
+            double diff = nx * lx + nz * lz;
+            double light = (diff > 0.0) ? (0.14 + 0.86 * pow(diff, 0.75)) : 0.11; /* Earthshine on dark side */
+            double val = light * albedo;
+            if (val > 1.0) val = 1.0;
+
+            int r = (int)(val * 246.0);
+            int g = (int)(val * 242.0);
+            int b = (int)(val * 216.0 + (diff <= 0.0 ? 14.0 : 0.0));
+            if (b > 255) b = 255;
+            g_pPixels[py * SCREEN_W + px] = RGB565(r, g, b);
+        }
+    }
+
+    /* Right half of Observatory: Active Zodiac Constellation Star Pattern */
+    static const int zPts[12][6][2] = {
+        { {14,42},{30,28},{48,32},{56,46},{48,46},{30,28} }, /* 0 Aries */
+        { {12,18},{28,32},{40,38},{56,22},{40,38},{54,54} }, /* 1 Taurus */
+        { {18,14},{46,16},{22,36},{44,38},{18,62},{48,64} }, /* 2 Gemini (Twins!) */
+        { {34,16},{34,36},{16,54},{52,56},{34,36},{34,16} }, /* 3 Cancer */
+        { {50,20},{38,16},{34,28},{44,36},{20,52},{12,62} }, /* 4 Leo */
+        { {14,24},{28,32},{42,26},{54,38},{36,52},{20,58} }, /* 5 Virgo */
+        { {34,16},{16,36},{52,36},{22,60},{46,60},{34,16} }, /* 6 Libra */
+        { {52,20},{46,32},{40,42},{28,54},{16,58},{14,48} }, /* 7 Scorpio */
+        { {16,38},{34,22},{52,38},{34,54},{16,38},{48,20} }, /* 8 Sagittarius */
+        { {14,26},{34,32},{54,24},{44,52},{24,50},{14,26} }, /* 9 Capricorn */
+        { {14,24},{28,18},{42,26},{24,44},{40,42},{54,54} }, /* 10 Aquarius */
+        { {16,20},{22,40},{34,56},{48,42},{54,24},{48,42} }  /* 11 Pisces */
+    };
+
+    int zIdx = GetZodiacIndex(g_roSysTime.wMonth ? g_roSysTime.wMonth : 12,
+                              g_roSysTime.wDay ? g_roSysTime.wDay : 5);
+    int zx = x + 70;
+    int zy = y + 6;
+    WORD lineCol = RGB565(58, 112, 178);
+
+    for (int i = 0; i < 5; i++) {
+        DrawLine565(zx + zPts[zIdx][i][0], zy + zPts[zIdx][i][1],
+                    zx + zPts[zIdx][i+1][0], zy + zPts[zIdx][i+1][1], lineCol);
+    }
+    for (int i = 0; i < 6; i++) {
+        double wv = 0.55 + 0.45 * sin((double)slowTick * 0.25 + (double)i * 1.1);
+        DrawSmoothStar(zx + zPts[zIdx][i][0], zy + zPts[zIdx][i][1], (int)(wv * 100.0));
+    }
+}
+
+static void RenderHeader(const UiTheme *th) {
+    WORD bTop = g_demoMode ? RGB565(136, 58, 164) : (g_hasFix ? RGB565(18, 154, 112) : RGB565(192, 124, 26));
+    WORD bBot = g_demoMode ? RGB565(88, 34, 110)  : (g_hasFix ? RGB565(10, 102, 74)  : RGB565(132, 82, 14));
+    FB_Pill(6, 6, 64, 24, bTop, bBot);
+
+    SelectObject(g_memDC, g_fntSmall);
+    RECT rcStatus = { 6, 6, 70, 30 };
+    SetTextColor(g_memDC, RGB(255, 255, 255));
+    DrawTextW(g_memDC, g_demoMode ? L"DEMO" : (g_hasFix ? L"LOCKED" : L"SEARCH"),
+              -1, &rcStatus, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    for (int i = 0; i < (int)NUM_BTNS; i++) {
+        PillBtn *b = &g_btns[i];
+        FB_Pill(b->x, b->y, b->w, b->h, b->topCol, b->botCol);
+        RECT rc = { b->x, b->y, b->x + b->w, b->y + b->h };
+        DrawTextW(g_memDC, b->label, -1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+}
+/* === END SECTION 6 OF 8 === */
+
+
+
+/* === START SECTION 7A OF 8 === */
+static const wchar_t *GetMoonPhaseName(int illum) {
+    if (illum <= 4)  return L"New Moon";
+    if (illum <= 44) return L"Waxing Crescent";
+    if (illum <= 56) return L"First Quarter";
+    if (illum <= 95) return L"Waxing Gibbous";
+    return L"Full Moon";
+}
+
+static const wchar_t *GetZodiacLabel(int idx) {
+    static const wchar_t *names[12] = {
+        L"Aries (Ram)", L"Taurus (Bull)", L"Gemini (Twins)", L"Cancer (Crab)",
+        L"Leo (Lion)", L"Virgo (Maiden)", L"Libra (Scales)", L"Scorpio (Scorpion)",
+        L"Sagittarius", L"Capricorn", L"Aquarius", L"Pisces (Fish)"
+    };
+    return names[idx % 12];
+}
+
+static void RenderPageMain(const UiTheme *th) {
+    FB_RichCard(8, 35, 304, 80, th, TRUE);
+
+    SelectObject(g_memDC, g_fntSmall);
+    RECT rcEtaTop = { 18, 40, 300, 55 };
+    SetTextColor(g_memDC, th->txtAccent);
+    DrawTextW(g_memDC, g_etaText, -1, &rcEtaTop,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    SelectObject(g_memDC, g_fntHero);
+    RECT rcCity = { 18, 55, 302, 80 };
+    SetTextColor(g_memDC, th->txtPrimary);
+    DrawTextW(g_memDC, g_placeText, -1, &rcCity,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    SelectObject(g_memDC, g_fntBody);
+    RECT rcCoord = { 18, 80, 302, 96 };
+    SetTextColor(g_memDC, th->txtSecondary);
+    DrawTextW(g_memDC, g_coordText, -1, &rcCoord,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    RECT rcTime = { 18, 96, 302, 112 };
+    SetTextColor(g_memDC, th->txtGood);
+    DrawTextW(g_memDC, g_timeText, -1, &rcTime,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    FB_RichCard(8, 120, 148, 66, th, FALSE);
+    DrawLargeSkyViewport(14, 126, 76, 44, g_curHour, g_animTick);
+
+    SelectObject(g_memDC, g_fntSmall);
+    wchar_t skyTitle[24];
+    wsprintfW(skyTitle, L"SKY %02d:%02d", g_curHour, g_curMin);
+    RECT rcSky1 = { 94, 127, 152, 144 };
+    SetTextColor(g_memDC, th->txtAccent);
+    DrawTextW(g_memDC, skyTitle, -1, &rcSky1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    RECT rcSky2 = { 94, 145, 152, 162 };
+    SetTextColor(g_memDC, th->txtPrimary);
+    DrawTextW(g_memDC, (g_themeMode == 2) ? L"Day" : (g_themeMode == 1 ? L"Dusk" : L"Night"),
+              -1, &rcSky2, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    int barX = 14, barW = 136, barY = 174;
+    FB_GradRect(barX, barY, barW, 5, th->cardBorder, th->cardBorder);
+    int nowMin = g_curHour * 60 + g_curMin;
+    if (nowMin >= g_sunriseMin && nowMin <= g_sunsetMin && g_sunsetMin > g_sunriseMin) {
+        int sunProg = ((nowMin - g_sunriseMin) * barW) / (g_sunsetMin - g_sunriseMin);
+        FB_GradRectH(barX, barY, sunProg, 5, RGB565(250, 204, 21), RGB565(249, 115, 22));
+    }
+
+    FB_RichCard(162, 120, 150, 66, th, FALSE);
+    SelectObject(g_memDC, g_fntSmall);
+
+    RECT rcSun = { 170, 125, 306, 142 };
+    SetTextColor(g_memDC, th->txtAccent);
+    DrawTextW(g_memDC, g_sunText, -1, &rcSun, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    RECT rcMoon = { 170, 144, 306, 161 };
+    SetTextColor(g_memDC, th->txtGood);
+    DrawTextW(g_memDC, g_moonText, -1, &rcMoon, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    wchar_t satBuf[40];
+    int accM = (g_hdop > 0.1) ? (int)(g_hdop * 5.0 + 0.5) : 0;
+    if (accM > 0) wsprintfW(satBuf, L"Sats: %d/12 (~%dm)", g_satInUse, accM);
+    else wsprintfW(satBuf, L"Sats: %d/12 ch", g_satInUse);
+    RECT rcAcc = { 170, 163, 306, 180 };
+    SetTextColor(g_memDC, th->txtSpeed);
+    DrawTextW(g_memDC, satBuf, -1, &rcAcc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    FB_RichCard(8, 191, 304, 26, th, FALSE);
+    wchar_t stripBuf[64];
+    int dayMins = (g_sunsetMin >= g_sunriseMin) ? (g_sunsetMin - g_sunriseMin) : 540;
+    int tripT = (int)(g_tripKm * 10.0 + 0.5);
+    wsprintfW(stripBuf, L"Alt %d m  |  Day %dh %02dm  |  Trip %d.%d km",
+              g_altMeters, dayMins / 60, dayMins % 60, tripT / 10, tripT % 10);
+    RECT rcStrip = { 14, 193, 306, 215 };
+    SetTextColor(g_memDC, th->txtPrimary);
+    DrawTextW(g_memDC, stripBuf, -1, &rcStrip, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+
+static void RenderPageRoute(const UiTheme *th) {
+    FB_RichCard(8, 35, 304, 48, th, TRUE);
+    SelectObject(g_memDC, g_fntSmall);
+    RECT rcSub = { 18, 40, 302, 55 };
+    SetTextColor(g_memDC, th->txtAccent);
+    DrawTextW(g_memDC, g_etaText, -1, &rcSub, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    SelectObject(g_memDC, g_fntMetric);
+    RECT rcNow = { 18, 55, 302, 79 };
+    SetTextColor(g_memDC, th->txtPrimary);
+    DrawTextW(g_memDC, g_placeText, -1, &rcNow, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    FB_RichCard(8, 88, 304, 129, th, FALSE);
+    int trackX = 24, trackW = 272, baseLineY = 160;
+
+    for (int px = 0; px < trackW; px++) {
+        int km = (px * TOTAL_ROUTE_KM) / trackW;
+        int elev = 85;
+        if (km <= 25) elev = 600 + ((1033 - 600) * km) / 25;
+        else if (km <= 61) elev = 1033 - ((1033 - 560) * (km - 25)) / 36;
+        else if (km <= 111) elev = 560 - ((560 - 155) * (km - 61)) / 50;
+        else elev = 155 - ((155 - 85) * (km - 111)) / 55;
+
+        int barH = (elev * 48) / 1100;
+        if (barH < 4) barH = 4;
+        WORD mTop = (km <= g_routeKm) ? RGB565(28, 146, 116) : RGB565(64, 96, 140);
+        FB_GradRect(trackX + px, baseLineY - barH, 1, barH, mTop, th->cardBot);
+
+        if (elev > 820) {
+            int snowH = ((elev - 820) * 12) / 220;
+            if (snowH > 0) FB_GradRect(trackX + px, baseLineY - barH, 1, snowH, RGB565(238, 248, 255), mTop);
+        }
+    }
+
+    FB_GradRect(trackX, baseLineY, trackW, 4, th->cardBorder, th->cardBorder);
+    int progW = (g_routeKm * trackW) / TOTAL_ROUTE_KM;
+    if (progW > trackW) progW = trackW;
+    if (progW > 0) FB_GradRectH(trackX, baseLineY, progW, 4, RGB565(34, 197, 94), RGB565(14, 165, 233));
+
+    static const int keyKm[] = { 0, 25, 45, 111, 166 };
+    static const wchar_t *keyNames[] = { L"BV", L"PRE", L"SIN", L"PL", L"B" };
+    SelectObject(g_memDC, g_fntSmall);
+
+    for (int k = 0; k < 5; k++) {
+        int kx = trackX + (keyKm[k] * trackW) / TOTAL_ROUTE_KM;
+        WORD dotCol = g_keyVisited[k] ? RGB565(34, 197, 94) : RGB565(120, 140, 170);
+        FB_Circle(kx, baseLineY + 2, 4, dotCol);
+
+        RECT rcK = { kx - 20, baseLineY + 6, kx + 20, baseLineY + 20 };
+        SetTextColor(g_memDC, g_keyVisited[k] ? th->txtGood : th->txtSecondary);
+        DrawTextW(g_memDC, keyNames[k], -1, &rcK, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+        RECT rcArr = { kx - 22, baseLineY + 20, kx + 22, baseLineY + 34 };
+        SetTextColor(g_memDC, g_keyVisited[k] ? th->txtAccent : th->txtSecondary);
+        DrawTextW(g_memDC, g_keyArrTime[k], -1, &rcArr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+
+    int curX = trackX + progW;
+    FB_Circle(curX, baseLineY + 2, 7, RGB565(245, 180, 50));
+    FB_Circle(curX, baseLineY + 2, 3, RGB565(255, 255, 255));
+
+    wchar_t distStr[64];
+    int toBuc = TOTAL_ROUTE_KM - g_routeKm;
+    if (toBuc < 0) toBuc = 0;
+    wsprintfW(distStr, L"Brasov: %d km   |   Bucuresti: %d km", g_routeKm, toBuc);
+    RECT rcDist = { 14, 197, 306, 214 };
+    SetTextColor(g_memDC, th->txtAccent);
+    DrawTextW(g_memDC, distStr, -1, &rcDist, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+/* === END SECTION 7A OF 8 === */
+
+
+
+/* === START SECTION 7B OF 8 === */
+static void RenderPageSkyAlmanac(const UiTheme *th) {
+    /* Top Card: 3D Shaded Moon + Live Zodiac Constellation (138x88 viewport on left, info on right) */
+    FB_RichCard(8, 35, 304, 98, th, TRUE);
+    DrawObservatoryMoonBox(14, 41, 138, 86, g_animTick / 5);
+
+    int zIdx = GetZodiacIndex(g_roSysTime.wMonth ? g_roSysTime.wMonth : 12,
+                              g_roSysTime.wDay ? g_roSysTime.wDay : 5);
+
+    SelectObject(g_memDC, g_fntSmall);
+    RECT rcZTop = { 158, 41, 304, 57 };
+    SetTextColor(g_memDC, th->txtAccent);
+    DrawTextW(g_memDC, L"CURRENT ZODIAC SIGN", -1, &rcZTop, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    SelectObject(g_memDC, g_fntMetric);
+    RECT rcZName = { 158, 57, 304, 77 };
+    SetTextColor(g_memDC, th->txtPrimary);
+    DrawTextW(g_memDC, GetZodiacLabel(zIdx), -1, &rcZName, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    SelectObject(g_memDC, g_fntSmall);
+    wchar_t mLine1[40];
+    wsprintfW(mLine1, L"Moon: %d%% (%s)", g_moonIllum, GetMoonPhaseName(g_moonIllum));
+    RECT rcM1 = { 158, 79, 304, 96 };
+    SetTextColor(g_memDC, th->txtGood);
+    DrawTextW(g_memDC, mLine1, -1, &rcM1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    wchar_t mLine2[40];
+    wsprintfW(mLine2, L"Sky Over: %s", g_placeText);
+    RECT rcM2 = { 158, 97, 304, 114 };
+    SetTextColor(g_memDC, th->txtSecondary);
+    DrawTextW(g_memDC, mLine2, -1, &rcM2, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    /* Bottom Left Card: Solar Ephemeris */
+    FB_RichCard(8, 138, 148, 79, th, FALSE);
+    RECT rcSolHdr = { 16, 143, 150, 158 };
+    SetTextColor(g_memDC, th->txtAccent);
+    DrawTextW(g_memDC, L"SOLAR TIMES", -1, &rcSolHdr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    wchar_t b1[32], b2[32], b3[32];
+    wsprintfW(b1, L"Rise:  %02d:%02d", g_sunriseMin / 60, g_sunriseMin % 60);
+    wsprintfW(b2, L"Noon:  %02d:%02d", g_solarNoonMin / 60, g_solarNoonMin % 60);
+    wsprintfW(b3, L"Set:   %02d:%02d", g_sunsetMin / 60, g_sunsetMin % 60);
+
+    RECT r1 = { 16, 159, 150, 175 };
+    RECT r2 = { 16, 176, 150, 192 };
+    RECT r3 = { 16, 193, 150, 209 };
+    SetTextColor(g_memDC, th->txtPrimary);
+    DrawTextW(g_memDC, b1, -1, &r1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SetTextColor(g_memDC, th->txtGood);
+    DrawTextW(g_memDC, b2, -1, &r2, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SetTextColor(g_memDC, th->txtSpeed);
+    DrawTextW(g_memDC, b3, -1, &r3, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    /* Bottom Right Card: Golden & Blue Photography Hours */
+    FB_RichCard(162, 138, 150, 79, th, FALSE);
+    RECT rcPhoHdr = { 170, 143, 306, 158 };
+    SetTextColor(g_memDC, th->txtAccent);
+    DrawTextW(g_memDC, L"LIGHT WINDOWS", -1, &rcPhoHdr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    int amGoldEnd = (g_sunriseMin + 45) % 1440;
+    int pmGoldBeg = (g_sunsetMin - 45 + 1440) % 1440;
+    int blueEnd   = (g_sunsetMin + 35) % 1440;
+
+    wchar_t p1[36], p2[36], p3[36];
+    wsprintfW(p1, L"AM: %02d:%02d-%02d:%02d", g_sunriseMin/60, g_sunriseMin%60, amGoldEnd/60, amGoldEnd%60);
+    wsprintfW(p2, L"PM: %02d:%02d-%02d:%02d", pmGoldBeg/60, pmGoldBeg%60, g_sunsetMin/60, g_sunsetMin%60);
+    wsprintfW(p3, L"Blue: %02d:%02d-%02d:%02d", g_sunsetMin/60, g_sunsetMin%60, blueEnd/60, blueEnd%60);
+
+    RECT pr1 = { 170, 159, 306, 175 };
+    RECT pr2 = { 170, 176, 306, 192 };
+    RECT pr3 = { 170, 193, 306, 209 };
+    SetTextColor(g_memDC, th->txtPrimary);
+    DrawTextW(g_memDC, p1, -1, &pr1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    DrawTextW(g_memDC, p2, -1, &pr2, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SetTextColor(g_memDC, th->txtSpeed);
+    DrawTextW(g_memDC, p3, -1, &pr3, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+
+static void RenderFrame(HDC hdcTarget) {
+    if (!g_pPixels) return;
+    const UiTheme *th = &g_themes[g_themeMode];
+
+    FB_GradRect(0, 0, SCREEN_W, SCREEN_H, th->bgTop, th->bgBot);
+
+    if (g_activePage == 0) g_btns[0].label = L"1/3 ROUTE";
+    else if (g_activePage == 1) g_btns[0].label = L"2/3 SKY";
+    else g_btns[0].label = L"3/3 MAIN";
+
+    g_btns[1].label = g_demoMode ? L"LIVE" : L"DEMO";
+
+    RenderHeader(th);
+
+    if (g_activePage == 0) RenderPageMain(th);
+    else if (g_activePage == 1) RenderPageRoute(th);
+    else RenderPageSkyAlmanac(th);
+
+    SelectObject(g_memDC, g_fntSmall);
+    RECT rcFoot = { 8, 220, 312, 238 };
+    SetTextColor(g_memDC, th->txtSecondary);
+    DrawTextW(g_memDC, g_footText, -1, &rcFoot, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    BitBlt(hdcTarget, 0, 0, SCREEN_W, SCREEN_H, g_memDC, 0, 0, SRCCOPY);
+    g_dirty = FALSE;
+}
+/* === END SECTION 7B OF 8 === */
+
+
+
+/* === START SECTION 8A OF 8 === */
+static HFONT MakeFont(int size, int weight) {
+    LOGFONTW lf;
+    memset(&lf, 0, sizeof(lf));
+    lf.lfHeight  = size;
+    lf.lfWeight  = weight;
+    lf.lfQuality = NONANTIALIASED_QUALITY;
+    wcscpy(lf.lfFaceName, L"Tahoma");
+    return CreateFontIndirectW(&lf);
+}
+
+static void InitGraphics(HWND hwnd) {
+    HDC hdcScreen = GetDC(hwnd);
+    g_memDC = CreateCompatibleDC(hdcScreen);
+
+    BYTE bmiBuf[sizeof(BITMAPINFOHEADER) + 3 * sizeof(DWORD)];
+    memset(bmiBuf, 0, sizeof(bmiBuf));
+    BITMAPINFO *pBmi = (BITMAPINFO *)bmiBuf;
+    pBmi->bmiHeader.biSize        = sizeof(BITMAPINFOHEADER);
+    pBmi->bmiHeader.biWidth       = SCREEN_W;
+    pBmi->bmiHeader.biHeight      = -SCREEN_H;
+    pBmi->bmiHeader.biPlanes      = 1;
+    pBmi->bmiHeader.biBitCount    = 16;
+    pBmi->bmiHeader.biCompression = BI_BITFIELDS;
+
+    DWORD *pMasks = (DWORD *)pBmi->bmiColors;
+    *(pMasks + 0) = 0xF800;
+    *(pMasks + 1) = 0x07E0;
+    *(pMasks + 2) = 0x001F;
+
+    g_hBitmap = CreateDIBSection(g_memDC, pBmi, DIB_RGB_COLORS, (void **)&g_pPixels, NULL, 0);
+    g_hOldBmp = (HBITMAP)SelectObject(g_memDC, g_hBitmap);
+    SetBkMode(g_memDC, TRANSPARENT);
+
+    g_fntSmall  = MakeFont(13, FW_BOLD);
+    g_fntBody   = MakeFont(14, FW_NORMAL);
+    g_fntMetric = MakeFont(16, FW_BOLD);
+    g_fntHero   = MakeFont(20, FW_BOLD);
+    g_hOldFont  = (HFONT)SelectObject(g_memDC, g_fntBody);
+    ReleaseDC(hwnd, hdcScreen);
+
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    ComputeAlmanac(g_curLat, g_curLon, st.wYear, st.wMonth, st.wDay, FALSE);
+    UpdateSolarTheme(st.wHour, st.wMinute);
+}
+/* === END SECTION 8A OF 8 === */
+
+/* === START SECTION 8B OF 8 === */
+static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+        case WM_CREATE:
+            InitGraphics(hwnd);
+            SetTimer(hwnd, 1, 16, NULL);  /* 60 FPS base animation tick */
+            SetTimer(hwnd, 2, 500, NULL); /* 2 Hz GPS polling & data timer */
+            PostMessage(hwnd, WM_APP + 1, 0, 0);
+            return 0;
+        case WM_APP + 1:
+            AutoFindGps();
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        case WM_TIMER: {
+            if (wParam == 1) {
+                g_animTick++;
+                if (g_activePage == 0 && g_pPixels) {
+                    /* Page 1: Full 60 FPS partial blit of the 76x44 sky box */
+                    DrawLargeSkyViewport(14, 126, 76, 44, g_curHour, g_animTick);
+                    HDC hdc = GetDC(hwnd);
+                    BitBlt(hdc, 14, 126, 76, 44, g_memDC, 14, 126, SRCCOPY);
+                    ReleaseDC(hwnd, hdc);
+                } else if (g_activePage == 2 && (g_animTick % 5 == 0) && g_pPixels) {
+                    /* Page 3: Restrained ~12 FPS partial blit of the 120x118 Lunar Globe */
+                    DrawObservatoryMoonBox(14, 41, 138, 86, g_animTick / 5);
+                    HDC hdc = GetDC(hwnd);
+                    BitBlt(hdc, 15, 42, 120, 118, g_memDC, 15, 42, SRCCOPY);
+                    ReleaseDC(hwnd, hdc);
+                }
+            } else if (wParam == 2) {
+                if (g_demoMode) {
+                    StepDemoSimulation();
+                } else {
+                    PollGpsData();
+                }
+
+                if (g_hasFix || g_demoMode) {
+                    SystemIdleTimerReset();
+                }
+
+                if (g_exitAfterSync && g_lastSyncTick != 0) {
+                    PostQuitMessage(0);
+                    return 0;
+                }
+
+                if (g_dirty) {
+                    HDC hdc = GetDC(hwnd);
+                    RenderFrame(hdc);
+                    ReleaseDC(hwnd, hdc);
+                }
+            }
+            return 0;
+        }
+        case WM_LBUTTONDOWN: {
+            int tx = LOWORD(lParam), ty = HIWORD(lParam);
+            g_touchStartX = tx;
+            SetCapture(hwnd);
+
+            for (int i = 0; i < (int)NUM_BTNS; i++) {
+                PillBtn *b = &g_btns[i];
+                if (tx >= b->x && tx <= (b->x + b->w) && ty >= b->y && ty <= (b->y + b->h)) {
+                    g_touchStartX = -1;
+                    ReleaseCapture();
+                    if (b->id == BTN_PAGE) {
+                        g_activePage = (g_activePage + 1) % 3;
+                    } else if (b->id == BTN_DEMO) {
+                        g_demoMode = !g_demoMode;
+                        if (g_demoMode) {
+                            g_demoStep = 0;
+                            StepDemoSimulation();
+                        } else {
+                            wcscpy(g_placeText, L"Brasov");
+                            AutoFindGps();
+                        }
+                    } else if (b->id == BTN_SYNC) {
+                        SyncSystemAndLauncherClock(FALSE);
+                    } else if (b->id == BTN_SCAN) {
+                        g_demoMode = FALSE;
+                        wcscpy(g_placeText, L"Scanning...");
+                        g_dirty = TRUE;
+                        InvalidateRect(hwnd, NULL, FALSE);
+                        UpdateWindow(hwnd);
+                        AutoFindGps();
+                    } else if (b->id == BTN_EXIT) {
+                        PostQuitMessage(0);
+                    }
+                    g_dirty = TRUE;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    break;
+                }
+            }
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            int tx = LOWORD(lParam);
+            ReleaseCapture();
+            if (g_touchStartX >= 0) {
+                int dx = tx - g_touchStartX;
+                if (dx < -35) {
+                    g_activePage = (g_activePage + 1) % 3;
+                    g_dirty = TRUE;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                } else if (dx > 35) {
+                    g_activePage = (g_activePage + 2) % 3;
+                    g_dirty = TRUE;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                g_touchStartX = -1;
+            }
+            return 0;
+        }
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC hdc = BeginPaint(hwnd, &ps);
+            RenderFrame(hdc);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_DESTROY:
+            KillTimer(hwnd, 1);
+            KillTimer(hwnd, 2);
+            CloseGpsPort();
+            if (g_memDC) {
+                SelectObject(g_memDC, g_hOldBmp);
+                SelectObject(g_memDC, g_hOldFont);
+                DeleteObject(g_hBitmap);
+                DeleteObject(g_fntSmall);
+                DeleteObject(g_fntBody);
+                DeleteObject(g_fntMetric);
+                DeleteObject(g_fntHero);
+                DeleteDC(g_memDC);
+            }
+            PostQuitMessage(0);
+            return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLine, int nCmdShow) {
+    if (lpCmdLine && wcsstr(lpCmdLine, L"autosync")) {
+        g_exitAfterSync = TRUE;
+    }
+
+    WNDCLASSW wc;
+    memset(&wc, 0, sizeof(wc));
+    wc.lpfnWndProc   = WndProc;
+    wc.hInstance     = hInstance;
+    wc.hIcon         = LoadIconW(hInstance, MAKEINTRESOURCEW(1));
+    wc.lpszClassName = L"C710_GPS_Class";
+    RegisterClassW(&wc);
+
+    HWND hwnd = CreateWindowW(L"C710_GPS_Class", L"C710 GPS",
+                              WS_POPUP | WS_VISIBLE, 0, 0, SCREEN_W, SCREEN_H,
+                              NULL, NULL, hInstance, NULL);
+    ShowWindow(hwnd, nCmdShow);
+    UpdateWindow(hwnd);
+
+    MSG msg;
+    while (GetMessageW(&msg, NULL, 0, 0)) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    return (int)msg.wParam;
+}
+/* === END SECTION 8B OF 8 === */
+
