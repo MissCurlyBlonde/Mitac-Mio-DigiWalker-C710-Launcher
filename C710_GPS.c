@@ -1159,3 +1159,202 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLin
     return (int)msg.wParam;
 }
 /* === END SECTION 8 OF 8 === */
+/* === START SECTION 8 OF 8 === */
+static void RenderPageRoute(const UiTheme *th) {
+    FB_RichCard(8, 35, 304, 196, th, TRUE);
+
+    SelectObject(g_memDC, g_fntBody);
+    RECT rcTitle = { 18, 41, 300, 58 };
+    SetTextColor(g_memDC, th->txtAccent);
+    DrawTextW(g_memDC, L"CFR CORRIDOR: BRASOV -> BUCURESTI", -1, &rcTitle,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    /* 5 Key Station Milestones with Live Arrival Timestamps */
+    static const wchar_t *keyCodes[5]  = { L"BV", L"PRE", L"SIN", L"PL", L"B" };
+    static const wchar_t *keyNames[5]  = { L"Brasov", L"Predeal", L"Sinaia", L"Ploiesti", L"Bucuresti" };
+    static const int      keyKmNum[5]  = { 0, 25, 45, 111, 166 };
+
+    int startY = 64;
+    for (int i = 0; i < 5; i++) {
+        int rowY = startY + (i * 29);
+        BOOL passed = g_keyVisited[i];
+        BOOL active = (abs(g_routeKm - keyKmNum[i]) <= 8);
+
+        WORD badgeBg = passed ? RGB565(18, 142, 98) : (active ? RGB565(196, 122, 20) : RGB565(44, 58, 82));
+        FB_Pill(18, rowY, 44, 22, badgeBg, badgeBg - RGB565(10, 15, 20));
+
+        SelectObject(g_memDC, g_fntSmall);
+        RECT rcCode = { 18, rowY, 62, rowY + 22 };
+        SetTextColor(g_memDC, RGB(255, 255, 255));
+        DrawTextW(g_memDC, keyCodes[i], -1, &rcCode, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+        SelectObject(g_memDC, g_fntBody);
+        RECT rcName = { 70, rowY, 190, rowY + 22 };
+        SetTextColor(g_memDC, active ? th->txtAccent : th->txtPrimary);
+        DrawTextW(g_memDC, keyNames[i], -1, &rcName, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+        RECT rcTime = { 192, rowY, 256, rowY + 22 };
+        SetTextColor(g_memDC, passed ? th->txtGood : th->txtSecondary);
+        DrawTextW(g_memDC, g_keyArrTime[i], -1, &rcTime, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+        wchar_t kmTag[16];
+        wsprintfW(kmTag, L"%3d km", keyKmNum[i]);
+        RECT rcKm = { 260, rowY, 298, rowY + 22 };
+        SetTextColor(g_memDC, th->txtSecondary);
+        DrawTextW(g_memDC, kmTag, -1, &rcKm, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+
+    SelectObject(g_memDC, g_fntSmall);
+    RECT rcFoot = { 18, 206, 302, 224 };
+    SetTextColor(g_memDC, th->txtSecondary);
+    DrawTextW(g_memDC, L"Saved to \\Storage Card\\train_log.txt", -1, &rcFoot,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+
+static void RenderFrame(void) {
+    if (!g_memDC || !g_pPixels) return;
+    const UiTheme *th = &g_themes[g_themeMode];
+
+    FB_GradRect(0, 0, SCREEN_W, SCREEN_H, th->bgTop, th->bgBot);
+    RenderHeader(th);
+
+    if (g_activePage == 0) {
+        RenderPageMain(th);
+    } else {
+        RenderPageRoute(th);
+    }
+
+    SelectObject(g_memDC, g_fntSmall);
+    RECT rcFooter = { 8, 221, 312, 237 };
+    SetTextColor(g_memDC, th->txtSecondary);
+    DrawTextW(g_memDC, g_footText, -1, &rcFooter,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+
+static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    switch (message) {
+        case WM_CREATE:
+            AutoFindGps();
+            SetTimer(hWnd, 1, 100, NULL);
+            SetTimer(hWnd, 2, 900000, NULL);
+            return 0;
+
+        case WM_TIMER:
+            if (wParam == 1) {
+                g_animTick++;
+                if (g_demoMode) StepDemoSimulation();
+                else PollGpsData();
+                RenderFrame();
+                InvalidateRect(hWnd, NULL, FALSE);
+            } else if (wParam == 2) {
+                SyncSystemAndLauncherClock(TRUE);
+            }
+            return 0;
+
+        case WM_LBUTTONDOWN: {
+            int mx = LOWORD(lParam), my = HIWORD(lParam);
+            g_touchStartX = mx;
+            for (int i = 0; i < (int)NUM_BTNS; i++) {
+                PillBtn *b = &g_btns[i];
+                if (mx >= b->x && mx <= b->x + b->w && my >= b->y && my <= b->y + b->h) {
+                    if (b->id == BTN_PAGE) {
+                        g_activePage = 1 - g_activePage;
+                    } else if (b->id == BTN_DEMO) {
+                        g_demoMode = !g_demoMode;
+                        g_demoStep = 0;
+                        if (!g_demoMode) AutoFindGps();
+                    } else if (b->id == BTN_SYNC) {
+                        SyncSystemAndLauncherClock(FALSE);
+                    } else if (b->id == BTN_SCAN) {
+                        AutoFindGps();
+                    } else if (b->id == BTN_EXIT) {
+                        PostQuitMessage(0);
+                    }
+                    g_dirty = TRUE;
+                    break;
+                }
+            }
+            return 0;
+        }
+
+        case WM_LBUTTONUP: {
+            int mx = LOWORD(lParam);
+            if (g_touchStartX >= 0) {
+                int dx = mx - g_touchStartX;
+                if (dx > 55) g_activePage = 0;
+                else if (dx < -55) g_activePage = 1;
+                g_touchStartX = -1;
+            }
+            return 0;
+        }
+
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC hdc = BeginPaint(hWnd, &ps);
+            if (g_memDC) {
+                BitBlt(hdc, 0, 0, SCREEN_W, SCREEN_H, g_memDC, 0, 0, SRCCOPY);
+            }
+            EndPaint(hWnd, &ps);
+            return 0;
+        }
+
+        case WM_DESTROY:
+            KillTimer(hWnd, 1);
+            KillTimer(hWnd, 2);
+            CloseGpsPort();
+            if (g_hOldFont) SelectObject(g_memDC, g_hOldFont);
+            if (g_fntSmall) DeleteObject(g_fntSmall);
+            if (g_fntBody)  DeleteObject(g_fntBody);
+            if (g_fntMetric)DeleteObject(g_fntMetric);
+            if (g_fntHero)  DeleteObject(g_fntHero);
+            if (g_hOldBmp)  SelectObject(g_memDC, g_hOldBmp);
+            if (g_hBitmap)  DeleteObject(g_hBitmap);
+            if (g_memDC)    DeleteDC(g_memDC);
+            PostQuitMessage(0);
+            return 0;
+    }
+    return DefWindowProc(hWnd, message, wParam, lParam);
+}
+
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLine, int nCmdShow) {
+    WNDCLASSW wc = { 0 };
+    wc.lpfnWndProc   = WndProc;
+    wc.hInstance     = hInstance;
+    wc.hCursor       = LoadCursor(NULL, IDC_ARROW);
+    wc.lpszClassName = L"C710_GPS_Class";
+    RegisterClassW(&wc);
+
+    HWND hWnd = CreateWindowExW(0, L"C710_GPS_Class", L"C710 Passenger GPS",
+                                WS_POPUP | WS_VISIBLE, 0, 0, SCREEN_W, SCREEN_H,
+                                NULL, NULL, hInstance, NULL);
+
+    HDC screenDC = GetDC(hWnd);
+    g_memDC = CreateCompatibleDC(screenDC);
+    BITMAPINFO bmi = { 0 };
+    bmi.bmiHeader.biSize        = sizeof(bmi.bmiHeader);
+    bmi.bmiHeader.biWidth       = SCREEN_W;
+    bmi.bmiHeader.biHeight      = -SCREEN_H;
+    bmi.bmiHeader.biPlanes      = 1;
+    bmi.bmiHeader.biBitCount    = 16;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    g_hBitmap = CreateDIBSection(screenDC, &bmi, DIB_RGB_COLORS, (void**)&g_pPixels, NULL, 0);
+    ReleaseDC(hWnd, screenDC);
+
+    g_hOldBmp   = SelectObject(g_memDC, g_hBitmap);
+    g_fntSmall  = CreateFontW(13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Tahoma");
+    g_fntBody   = CreateFontW(15, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Tahoma");
+    g_fntMetric = CreateFontW(20, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Tahoma");
+    g_fntHero   = CreateFontW(22, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Tahoma");
+
+    ComputeAlmanac(45.6580, 25.6012, 2026, 12, 5, FALSE);
+    UpdateEtaDisplay();
+    RenderFrame();
+
+    MSG msg;
+    while (GetMessageW(&msg, NULL, 0, 0)) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    return (int)msg.wParam;
+}
+/* === END SECTION 8 OF 8 === */
