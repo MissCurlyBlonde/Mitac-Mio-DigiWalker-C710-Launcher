@@ -333,28 +333,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     }
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
-
-int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmd, int nShow) {
-    WNDCLASSW wc;
-    memset(&wc, 0, sizeof(wc));
-    wc.lpfnWndProc   = WndProc;
-    wc.hInstance     = hInst;
-    wc.lpszClassName = L"C710_WebTab_Class";
-    RegisterClassW(&wc);
-
-    HWND hwnd = CreateWindowW(L"C710_WebTab_Class", L"C710 WebTab",
-                              WS_POPUP | WS_VISIBLE, 0, 0, SCREEN_W, SCREEN_H,
-                              NULL, NULL, hInst, NULL);
-    ShowWindow(hwnd, nShow);
-    UpdateWindow(hwnd);
-
-    MSG msg;
-    while (GetMessageW(&msg, NULL, 0, 0)) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-    }
-    return (int)msg.wParam;
-}
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmd, int nShow) {
     WNDCLASSW wc;
     memset(&wc, 0, sizeof(wc));
