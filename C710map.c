@@ -14,7 +14,6 @@
 #define MAP_PATH L"\\Storage Card\\Maps\\brasov.c7m"
 #define MAX_MAP_BYTES (3u * 1024u * 1024u)
 #define TIMER_GPS 1
-#define TIMER_REDRAW 2
 #define MAP_TOP 26
 #define MAP_BOTTOM 216
 
@@ -23,7 +22,7 @@ static BYTE *g_map;
 static DWORD g_map_size;
 static int g_minlat, g_minlon, g_maxlat, g_maxlon;
 static DWORD g_features;
-static int g_cx = 32768, g_cy = 32768; /* map-space center, 0..65535 */
+static int g_cx = 32768, g_cy = 32768;
 static int g_zoom = 1;
 static int g_has_fix;
 static int g_gpslat, g_gpslon;
@@ -43,10 +42,7 @@ static BOOL load_map(void)
     DWORD got = 0, size;
     BYTE header[25];
     h = CreateFile(MAP_PATH, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h == INVALID_HANDLE_VALUE) {
-        lstrcpy(g_status, L"Map missing: see map instructions");
-        return FALSE;
-    }
+    if (h == INVALID_HANDLE_VALUE) { lstrcpy(g_status, L"Map missing: see map instructions"); return FALSE; }
     size = GetFileSize(h, NULL);
     if (size < sizeof(header) || size > MAX_MAP_BYTES || !ReadFile(h, header, sizeof(header), &got, NULL) || got != sizeof(header) || memcmp(header, "C7MP", 4) || header[4] != 1) {
         CloseHandle(h); lstrcpy(g_status, L"Invalid map pack"); return FALSE;
@@ -71,35 +67,32 @@ static BOOL load_map(void)
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-static int map_x(int u)
-{
-    int span = 65536 / g_zoom;
-    return 160 + ((u - g_cx) * 292) / span;
-}
-static int map_y(int v)
-{
-    int span = 65536 / g_zoom;
-    return 120 + ((v - g_cy) * 180) / span;
-}
+static int map_x(int u) { int span = 65536 / g_zoom; return 160 + ((u - g_cx) * 292) / span; }
+static int map_y(int v) { int span = 65536 / g_zoom; return 120 + ((v - g_cy) * 180) / span; }
 
 static COLORREF feature_color(int type)
 {
     switch (type) {
-    case 1: return RGB(225, 210, 170); /* major road */
-    case 2: return RGB(155, 164, 174); /* local road */
-    case 3: return RGB(246, 190, 90);  /* railway */
-    case 4: return RGB(76, 166, 218);  /* water */
-    case 5: return RGB(70, 145, 105);  /* park / green */
-    case 6: return RGB(108, 121, 142); /* buildings */
-    default: return RGB(255, 232, 150); /* named point */
+    case 1: return RGB(225, 210, 170);
+    case 2: return RGB(155, 164, 174);
+    case 3: return RGB(246, 190, 90);
+    case 4: return RGB(76, 166, 218);
+    case 5: return RGB(70, 145, 105);
+    case 6: return RGB(108, 121, 142);
+    default: return RGB(255, 232, 150);
     }
 }
-
 static int feature_width(int type)
 {
     if (type == 1) return 3;
     if (type == 3 || type == 4) return 2;
     return 1;
+}
+
+static void draw_wide_text(HDC dc, int x, int y, int w, int h, const WCHAR *text)
+{
+    RECT r; r.left = x; r.top = y; r.right = x + w; r.bottom = y + h;
+    SetBkMode(dc, TRANSPARENT); DrawTextW(dc, text, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
 static void draw_map(HDC dc)
@@ -111,8 +104,7 @@ static void draw_map(HDC dc)
     r.left = 0; r.top = MAP_TOP; r.right = SW; r.bottom = MAP_BOTTOM;
     bg = CreateSolidBrush(RGB(28, 43, 55)); FillRect(dc, &r, bg); DeleteObject(bg);
     if (!g_map) {
-        SetTextColor(dc, RGB(255, 230, 170)); SetBkMode(dc, TRANSPARENT);
-        DrawText(dc, L"Create a map pack on your PC, then copy it to:", -1, &r, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
+        SetTextColor(dc, RGB(255, 230, 170)); draw_wide_text(dc, 20, 75, 280, 45, L"Create a map pack on your PC, then copy it to your SD card.");
         return;
     }
     p = g_map + 25;
@@ -136,10 +128,10 @@ static void draw_map(HDC dc)
         }
         SelectObject(dc, oldpen); DeleteObject(pen);
         if (name_n && g_zoom >= 2 && x0 > 4 && x0 < 290 && y0 > MAP_TOP + 4 && y0 < MAP_BOTTOM - 12) {
-            SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(245, 245, 230));
-            TextOutA(dc, x0 + 3, y0 - 6, label, name_n);
+            WCHAR wlabel[48]; int k;
+            for (k = 0; k < name_n; k++) wlabel[k] = (BYTE)label[k]; wlabel[name_n] = 0;
+            SetTextColor(dc, RGB(245, 245, 230)); draw_wide_text(dc, x0 + 3, y0 - 10, 100, 16, wlabel);
         }
-        if (type == 7 && n > 1) p += (DWORD)(n - 1) * 4;
     }
     if (g_has_fix) {
         int u = (int)(((long long)(g_gpslon - g_minlon) * 65535) / (g_maxlon - g_minlon));
@@ -149,7 +141,6 @@ static void draw_map(HDC dc)
         HBRUSH b = CreateSolidBrush(RGB(255, 80, 80)); HBRUSH ob = (HBRUSH)SelectObject(dc, b);
         Ellipse(dc, x - 5, y - 5, x + 6, y + 6);
         SelectObject(dc, ob); DeleteObject(b); SelectObject(dc, old); DeleteObject(pen);
-        if (x >= 0 && x < SW && y >= MAP_TOP && y < MAP_BOTTOM) { g_cx = u; g_cy = v; }
     }
 }
 
@@ -196,9 +187,19 @@ static void gps_open(void)
         WCHAR name[16]; wsprintf(name, L"COM%d:", ports[a]);
         HANDLE h = CreateFile(name, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
         if (h == INVALID_HANDLE_VALUE) continue;
-        { COMMTIMEOUTS to; DCB d; memset(&to, 0, sizeof(to)); to.ReadIntervalTimeout = MAXDWORD; SetCommTimeouts(h, &to);
-          memset(&d, 0, sizeof(d)); d.DCBlength = sizeof(d); GetCommState(h, &d); d.ByteSize = 8; d.Parity = NOPARITY; d.StopBits = ONESTOPBIT;
-          for (b = 0; b < 3; b++) { d.BaudRate = baud[b]; SetCommState(h, &d); PurgeComm(h, PURGE_RXCLEAR); Sleep(180); { char t[128]; DWORD n = 0; if (ReadFile(h, t, sizeof(t), &n, NULL) && n && memchr(t, '$', n)) { g_port = h; break; } } }
+        {
+            COMMTIMEOUTS to; DCB d;
+            memset(&to, 0, sizeof(to)); to.ReadIntervalTimeout = MAXDWORD; SetCommTimeouts(h, &to);
+            memset(&d, 0, sizeof(d)); d.DCBlength = sizeof(d); GetCommState(h, &d);
+            d.ByteSize = 8; d.Parity = NOPARITY; d.StopBits = ONESTOPBIT;
+            for (b = 0; b < 3; b++) {
+                char t[128]; DWORD n = 0;
+                d.BaudRate = baud[b]; SetCommState(h, &d); PurgeComm(h, PURGE_RXCLEAR);
+                Sleep(180);
+                if (ReadFile(h, t, sizeof(t), &n, NULL) && n) {
+                    if (memchr(t, '$', n)) { g_port = h; break; }
+                }
+            }
         }
         if (g_port == INVALID_HANDLE_VALUE) CloseHandle(h);
     }
@@ -212,14 +213,14 @@ static void render(HDC dc)
     r.left = 0; r.top = 0; r.right = SW; r.bottom = SH;
     b = CreateSolidBrush(RGB(20, 28, 40)); FillRect(dc, &r, b); DeleteObject(b);
     SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(240, 244, 250));
-    TextOut(dc, 6, 5, L"OFFLINE ATLAS", 13);
-    TextOut(dc, 154, 5, g_zoom == 1 ? L"1x" : (g_zoom == 2 ? L"2x" : L"4x"), 2);
+    draw_wide_text(dc, 6, 1, 140, 24, L"OFFLINE ATLAS");
+    draw_wide_text(dc, 154, 1, 30, 24, g_zoom == 1 ? L"1x" : (g_zoom == 2 ? L"2x" : L"4x"));
     draw_map(dc);
     r.left = 0; r.top = MAP_BOTTOM; r.right = SW; r.bottom = SH;
     b = CreateSolidBrush(RGB(20, 28, 40)); FillRect(dc, &r, b); DeleteObject(b);
-    SetTextColor(dc, RGB(185, 225, 205)); DrawText(dc, g_status, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    SetTextColor(dc, RGB(190, 200, 215)); TextOut(dc, 5, 222, L"Tap + / - to zoom; drag to pan; GPS recenters", 43);
-    SetTextColor(dc, RGB(180, 190, 200)); TextOut(dc, 49, 5, L"+", 1); TextOut(dc, 67, 5, L"-", 1);
+    SetTextColor(dc, RGB(185, 225, 205)); DrawTextW(dc, g_status, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SetTextColor(dc, RGB(190, 200, 215)); draw_wide_text(dc, 5, 218, 310, 20, L"Tap + / - to zoom; drag to pan; GPS recenters");
+    SetTextColor(dc, RGB(180, 190, 200)); draw_wide_text(dc, 49, 1, 16, 24, L"+"); draw_wide_text(dc, 67, 1, 16, 24, L"-");
 }
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -230,14 +231,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_TIMER: if (wp == TIMER_GPS) { gps_poll(); InvalidateRect(hwnd, NULL, FALSE); } return 0;
     case WM_LBUTTONDOWN: g_drag = 1; g_sx = (short)LOWORD(lp); g_sy = (short)HIWORD(lp); g_startx = g_cx; g_starty = g_cy; SetCapture(hwnd); return 0;
     case WM_MOUSEMOVE:
-        if (g_drag && (wp & MK_LBUTTON) && g_map) { int scale = 65536 / g_zoom; int dx = (short)LOWORD(lp) - g_sx, dy = (short)HIWORD(lp) - g_sy; g_cx = clampi(g_startx - dx * scale / 292, 0, 65535); g_cy = clampi(g_starty - dy * scale / 180, 0, 65535); InvalidateRect(hwnd, NULL, FALSE); }
+        if (g_drag && g_map) { int scale = 65536 / g_zoom; int dx = (short)LOWORD(lp) - g_sx, dy = (short)HIWORD(lp) - g_sy; g_cx = clampi(g_startx - dx * scale / 292, 0, 65535); g_cy = clampi(g_starty - dy * scale / 180, 0, 65535); InvalidateRect(hwnd, NULL, FALSE); }
         return 0;
     case WM_LBUTTONUP: {
         int x = (short)LOWORD(lp), y = (short)HIWORD(lp); ReleaseCapture(); g_drag = 0;
         if (y < 24 && x >= 42 && x < 62) { if (g_zoom < 4) g_zoom *= 2; }
         else if (y < 24 && x >= 62 && x < 82) { if (g_zoom > 1) g_zoom /= 2; }
         else if (y < 24 && x >= 270) { if (g_has_fix) { g_cx = (int)(((long long)(g_gpslon - g_minlon) * 65535) / (g_maxlon - g_minlon)); g_cy = (int)(((long long)(g_maxlat - g_gpslat) * 65535) / (g_maxlat - g_minlat)); } }
-        (void)x; InvalidateRect(hwnd, NULL, FALSE); return 0;
+        InvalidateRect(hwnd, NULL, FALSE); return 0;
     }
     case WM_KEYDOWN: if (wp == VK_ESCAPE) DestroyWindow(hwnd); else if (wp == VK_ADD && g_zoom < 4) g_zoom *= 2; else if (wp == VK_SUBTRACT && g_zoom > 1) g_zoom /= 2; InvalidateRect(hwnd, NULL, FALSE); return 0;
     case WM_DESTROY: KillTimer(hwnd, TIMER_GPS); if (g_port != INVALID_HANDLE_VALUE) CloseHandle(g_port); if (g_map) free(g_map); PostQuitMessage(0); return 0;
@@ -248,7 +249,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
 {
     WNDCLASS wc; MSG msg; (void)prev; (void)cmd;
-    memset(&wc, 0, sizeof(wc)); wc.lpfnWndProc = WndProc; wc.hInstance = inst; wc.lpszClassName = L"C710OfflineAtlas"; wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    memset(&wc, 0, sizeof(wc)); wc.lpfnProc = WndProc; wc.hInstance = inst; wc.lpszClassName = L"C710OfflineAtlas"; wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     RegisterClass(&wc); g_wnd = CreateWindow(L"C710OfflineAtlas", L"Offline Atlas", WS_POPUP | WS_VISIBLE, 0, 0, SW, SH, NULL, NULL, inst, NULL);
     if (!g_wnd) return 1;
     load_map(); gps_open(); SetTimer(g_wnd, TIMER_GPS, 250, NULL); ShowWindow(g_wnd, show); UpdateWindow(g_wnd);
