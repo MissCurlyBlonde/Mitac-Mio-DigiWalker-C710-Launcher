@@ -249,7 +249,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
 {
     WNDCLASS wc; MSG msg; (void)prev; (void)cmd;
-    memset(&wc, 0, sizeof(wc)); wc.lpfnProc = WndProc; wc.hInstance = inst; wc.lpszClassName = L"C710OfflineAtlas"; wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    memset(&wc, 0, sizeof(wc)); wc.lpfnWndProc = WndProc; wc.hInstance = inst; wc.lpszClassName = L"C710OfflineAtlas"; wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     RegisterClass(&wc); g_wnd = CreateWindow(L"C710OfflineAtlas", L"Offline Atlas", WS_POPUP | WS_VISIBLE, 0, 0, SW, SH, NULL, NULL, inst, NULL);
     if (!g_wnd) return 1;
     load_map(); gps_open(); SetTimer(g_wnd, TIMER_GPS, 250, NULL); ShowWindow(g_wnd, show); UpdateWindow(g_wnd);
