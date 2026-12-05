@@ -1,0 +1,10 @@
+# one line per theme folder:  folder | season (MMDD-MMDD, empty = always)
+Festive Christmas|1201-0106
+Golden Dark Elegance|
+Magic Christmas|1201-0106
+Tech|
+Girly Luxe|
+Sophisticated Christmas|1201-0106
+Blueprint Sketch|
+Rose Gold Velvet|
+Aero Glass|

@@ -1,0 +1,53 @@
+ARTWORK CONTRACT  -  Mio C710 launcher, FINAL for artwork (v21, 3 Dec 2026)
+================================================================================
+Screen 320 x 240 px, landscape ONLY, 16-bit colour (RGB555 on the device). Every picture is 320 x 240 unless stated.
+Draw at 3x (960 x 720) like your boards; the builder shrinks it. See LAYOUT_BLUEPRINT.png for the drawing.
+Nothing in this contract moves any more. New features only ADD things; they will not shift these zones.
+
+TOP BAR  (all screens that show it)           y 0 - 29   (30 px)
+  link light (the dot)   centre x 12.8, y 14.5, dot radius 4-5, glow to x 21. KEEP x 6-23, y 7-22 FREE (flat colour, no decoration).
+  text starts at x 28.   Home: the word "Home" at x 28, PC-link text + USB glyph right-aligned to x 312.
+  Tile screens: the time at x 28, the full Romanian date right-aligned to x 312.  Text is drawn live (Tahoma), colour from theme.txt.
+  The bar must be clean (no baked-in text) in the picture.
+
+HOME  (page 1)           content y 30 - 217
+  clock card        x 6 - 314, y 36 - 121   (308 x 85)
+     digits         x 16 - 174, y 36 - 96   (live, big)       date line  x 18 - 176, y 96 - 116 (live)
+     divider line   x 178, y 48 - 109 (drawn live)            weather    x 182 - 310, y 36 - 121 (icon + temperature + feels like + sky, live)
+  three cards       each 98 x 85, gap 6, at x 6 / 110 / 214, y 127 - 212   (battery, SD card, memory)
+     icon           centre x of the card, y 134 - 158 (30 px wide)  - drawn live; the picture may carry a decorative icon only if you tell me
+     value text     y 161 - 181 (live)
+     GLOW BAR       x card+12, y 184 - 189 (5 px high), 74 px wide - drawn live, red -> amber -> green. Keep this strip calm (no pattern).
+     caption        y 190 - 207 (live)
+  Everything inside these rectangles that is live text must be CLEAN in the picture (no baked-in words, digits, bars).
+
+TILE SCREENS  (pages 2 and 3)      4 x 3 grid
+  tile              72 x 54, gap 6, first tile at x 6, y 36; columns at x 6 / 84 / 162 / 240, rows at y 36 / 96 / 156
+  tile art file     80 x 62 = tile + 4 px margin on every side (soft shadow, snow caps may stick out up to 4 px)
+  label band        the lowest 16 px of each tile (y 38 - 53 inside the tile): NO text in the art, keep calm; the name is drawn live
+  18 tiles: Photos Videos Music Paint / Solitaire Screenshot Tasks Files / Clock PC-screen Set-time ActiveSync //
+            Taskbar Desktop Buttons Themes / Suspend Restart            (page 3 has 6 tiles; its other 6 slots stay EMPTY, reserved)
+  screen 1 / screen 2 backgrounds are separate pictures (menu1_bg, menu2_bg); tiles are drawn over them.
+
+FOOTER                 y 218 - 239   (22 px)
+  page dots centred (y 226 - 236), arrows at x 26 - 34 and x 286 - 294, y 223 - 239 (drawn live; touch area is bigger than the picture)
+
+CLOCK SCREEN           full-screen wallpaper, any picture
+  time + date drawn live in a 284 x 132 box at x 18, y 28.  The seconds ring is drawn live on the outer 4 px, round corners (radius 22),
+  gold, 50 % see-through: keep the outer 4 px calm so the ring reads well.
+
+WEATHER ICONS          see weather_icon_sample.png (one sample): 56 px for the big card, 24 px small; with alpha; day and night versions.
+
+FILES PER THEME        theme.txt (colours) | home_bg, menu1_bg, menu2_bg (320 x 240) | t00 ... t17 (80 x 62 with alpha) | clock wallpaper | sounds (optional)
+                       The builder (tools\c710_theme_build.py) makes them from one board: Home | wallpaper | tile screen 1 | tile screen 2.
+
+
+MASTER LAYOUT FOR BOARDS (v23, 4 Dec 2026)  -  MASTER_Blueprint_Sketch_FINAL.png is FINAL and never modified
+  One board = one picture with SIX screens in 3 x 2 panels (each panel 4:3):
+      top row     Home | plain wallpaper | Clock screen          bottom row   tile screen 1 | tile screen 2 | Themes screen
+  Paint on the screenshots of the master blueprint; the builder finds each panel again by matching it with the master, so a small drift is fine.
+  Files made: home_bg, menu1_bg, menu2_bg, wall (Clock screen), plain_bg (empty photo frame), theme_bg (Themes screen), t00-t17, theme.txt.
+  Painted-in is allowed: header jewel, arrows, page dots (one per screen), the title "Home" / "Theme" (say titles=1/2/3 in the board .txt),
+  Home card icons (homeicons=1,2,3). The Themes screen: its list rows, swatches and the Back / More buttons are drawn live exactly over your
+  painted ones (y 34-67 first row, buttons y 214-238), so paint them where the master shows them.
+  Board .txt (same name as the board): homeicons=  titles=  link=RRGGBB  text=  date=  accent=  cleantheme=1  cleanhome=1

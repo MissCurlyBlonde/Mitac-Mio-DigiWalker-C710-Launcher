@@ -1,0 +1,43 @@
+THEME BOARD GUIDE - how to prepare a concept board so that it becomes a theme with no extra work
+(written 2 Dec 2026 for David; the builder is tools\c710_theme_build.py)
+
+THE BOARD (one picture, .jpg or .png, name = the theme name, e.g. "Golden Dark Elegance.jpg")
+  Size 2400 x 1792, grey canvas (about RGB 68) around four panels, each about 965 x 725 (4:3):
+      top left     HOME screen          top right    WALLPAPER (the Clock screen background)
+      bottom left  TILE SCREEN 1        bottom right TILE SCREEN 2
+  Tile screen 1: 12 tiles (4 x 3). Tile screen 2: 6 tiles (4 + 2). Tile order = Photos Videos Music Paint / Solitaire Screenshot
+  Tasks Files / Clock PC-screen Set-time ActiveSync  then  Taskbar Desktop Buttons Themes / Suspend Restart.
+  Tile size 72 x 54 px at 320 x 240 (about 218 x 163 on the board); the 4 x 3 grid starts 6 px from the left, 36 px from the top,
+  gaps of 6 px. The Home screen has one wide card on top and three cards below (battery, SD card, memory).
+
+WHAT TO LEAVE IN THE PICTURES
+  Leave: the header dot and line, the arrows and the three page dots (the right one lit on each screen), all icons on the tiles,
+         the glass of the cards, the snow / decorations. Everything is used exactly as you drew it (nothing is painted out).
+  Remove: ALL text (title, date, clock, weather, tile names, numbers) - the launcher writes the live text itself.
+  Home cards: best EMPTY (no icon, no bar): the launcher then draws live icons (real battery level, charging bolt) and live bars.
+  If you keep an icon in a Home card, say so in a small text file next to the board, same name, e.g. "Tech.txt":
+      homeicons=3          (1 = battery card, 2 = SD card card, 3 = memory card; list: 2,3)
+  Do not draw bars / meters in the cards: the launcher draws its own and they would double.
+  Optional lines in the same text file:  text=RRGGBB (label colour)  accent=RRGGBB (bar and dot)  date=RRGGBB
+
+SOUNDS (optional)
+  Tap.mp3, Page turn chime.mp3, Notification.mp3, Jingle.mp3. Christmas themes use the four next to the boards. Any other theme:
+  put its own four in a folder named like the board ("Golden Dark Elegance\Tap.mp3 ..."), otherwise that theme is silent.
+  Tap = a tile is pressed. Page turn = page changes. Notification = fresh weather or clock set from the PC. Jingle = theme chosen.
+
+THE WALLPAPER
+  Shown behind the big clock on the Clock screen (and in the empty photo frame). Keep the middle calm: the white clock figures and
+  the date sit there. The seconds bar runs along the bottom 4 lines (gold on a dark line): keep the bottom edge not too bright.
+
+EACH NEW THEME, THE STEPS
+  1  David: board (+ optional .txt, sounds) into the "Theme Concepts" folder.
+  2  PC:    python c710_theme_build.py "Theme Concepts" out      -> out\overview.png shows every theme, 4 screens each.
+  3  David: copy the folder  out  to  \Storage Card\  as  Themes  (replace the old one). New themes appear in the Themes list by
+            themselves (the builder writes Themes\themes.txt in the order Festive, Golden, Magic, Tech, Girly, Sophisticated, then A-Z).
+  The launcher itself needs NO new version for a new theme. Only a new KIND of thing needs the launcher: another layout (more or
+  fewer tiles, other grid), animation, or a new screen.
+
+WHAT STILL NEEDS ATTENTION PER THEME (known limits, 2 Dec 2026)
+  - Light tile plates (Magic Christmas, Girly Luxe): white labels with a dark shadow may be weak; a dark text= may be needed.
+  - Boards with another layout (Cohesive Interface, Modern Interface, Wonderland) must be checked first.
+  - Animations are not part of a board yet (see TODO, ITEM C3).

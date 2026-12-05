@@ -1,0 +1,17 @@
+BLUEPRINT SKETCH - which device screens to screenshot (for the AI paint-over)       3 Dec 2026
+INSTALL: copy the folder "Blueprint Sketch" into \Storage Card\Themes\ and REPLACE \Storage Card\Themes\themes.txt with the one in
+this zip (it has one more line). No new launcher .exe is needed (launcher unchanged). Themes tile > "More" > Blueprint Sketch.
+
+SCREENS (landscape 320x240; the launcher draws all live parts on top of the sketch):
+  1  Home, PC linked (link light mint)        2  Home, PC not linked (light off)   <- optional, shows the light's two states
+  3  Tile screen 1 (12 tiles)                 4  Tile screen 2 (6 tiles, 6 reserved empty slots)
+  5  Clock screen, about 20-30 s past the minute (ring partly drawn: shows the top edge and the first corner)
+  6  Themes list (page 1)                      7  one pressed tile (the light overlay)  <- optional
+WHAT IS FIXED (the AI must keep these places - see ARTWORK_CONTRACT.txt): top bar 0-29, link light dot at (12.8,14.5) keep x6-23,y7-22
+flat; Home clock card 6,36-314,121; three cards 98x85 at x 6/110/214, y 127-212; tiles 72x54 at x 6/84/162/240, y 36/96/156; footer 218-239;
+clock box 284x132 at 18,28; ring on the outer 4 px.
+TIPS FOR THE AI: use the screenshot as a structure/edge reference (image-to-image with a LOW change strength, or an edge / depth
+control) so the grid does not drift; keep every tile, card and band in its place and restyle only materials, light, colour and icons.
+Paint each tile's icon in the TOP 36 px of the tile and leave the bottom 16 px calm (the name is drawn live). Remove all text from
+your result before it goes into a board (the builder wants clean boards: tools\c710_theme_build.py, THEME_BOARD_GUIDE.txt).
+The sketch itself is also a ready board: Boards\Blueprint Sketch.png (Home | wallpaper | tile screen 1 | tile screen 2).
