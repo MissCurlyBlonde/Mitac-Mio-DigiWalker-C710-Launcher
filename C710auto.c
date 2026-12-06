@@ -41,7 +41,7 @@
 #include "c7img_v2.h"
 
 #ifndef M_SETTING
-#define M_SETTING 3
+#define M_SETTING 8
 #endif
 #define SCR_W      320
 #define SCR_H      240
@@ -3394,6 +3394,9 @@ static int theme_row_at(int x, int y)
 }
 
 
+
+
+
 /* ==== ITEM 1: DEDICATED SETTINGS SUB-SCREEN, + ADD PROGRAM TILE, ORGANIZE TILES ==== */
 static int g_set_view = 0; /* 0 = main settings, 1 = browse storage, 2 = organize tiles */
 static WCHAR g_br_dir[160] = L"\\Storage Card";
@@ -3750,7 +3753,6 @@ static void tap_setting(int x, int y) {
         }
     }
 }
-
 
 static void draw_theme(HDC dc)
 {
