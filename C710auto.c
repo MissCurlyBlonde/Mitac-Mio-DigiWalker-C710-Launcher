@@ -3420,6 +3420,11 @@ static void draw_theme(HDC dc)
     }
 }
 
+static u8 *g_v2_toast_rgba = NULL;
+static int g_v2_toast_w = 0;
+static int g_v2_toast_h = 0;
+static void v2_blit_rgba(HDC dc, int dstX, int dstY, int w, int h, const u8 *rgba, int liftPct);
+
 static void draw_toast(HDC dc)
 {
     int x0 = 58, x1 = SCR_W - 58, y0 = 3, y1 = 27;
@@ -3430,7 +3435,7 @@ static void draw_toast(HDC dc)
         v2_blit_rgba(dc, tx, ty, g_v2_toast_w, g_v2_toast_h, g_v2_toast_rgba, 0);
         text(dc, f_small, C_TEXT, g_toast, tx + 6, ty, tx + g_v2_toast_w - 6, ty + g_v2_toast_h, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     } else {
-        rrect(dc, x0, y0, x1, y1, C_DARK, C_ACCENT);
+        rrect(dc, x0, y0, x1, y1, 10, C_DARK, C_ACCENT);
         text(dc, f_small, C_TEXT, g_toast, x0 + 6, y0, x1 - 6, y1, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
 }
@@ -3954,10 +3959,6 @@ static BOOL v2_draw_wx_56(HDC dc, int x, int y, int code, int is_day) {
     return TRUE;
 }
 
-
-static u8 *g_v2_toast_rgba = NULL;
-static int g_v2_toast_w = 0;
-static int g_v2_toast_h = 0;
 
 static void v2_load_toast(void) {
     if (g_v2_toast_rgba) { free(g_v2_toast_rgba); g_v2_toast_rgba = NULL; }
