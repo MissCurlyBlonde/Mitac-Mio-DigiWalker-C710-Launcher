@@ -40,6 +40,9 @@
 #include <stdlib.h>
 #include "c7img_v2.h"
 
+#ifndef M_SETTING
+#define M_SETTING 3
+#endif
 #define SCR_W      320
 #define SCR_H      240
 #define BAR_H      30
@@ -1880,6 +1883,8 @@ static void redraw(void)
         InvalidateRect(g_wnd, NULL, FALSE);
 }
 
+static DWORD g_toast_t0 = 0;
+
 static void toast(const WCHAR *s)
 {
     lstrcpyn(g_toast, s, 48);
@@ -2209,6 +2214,7 @@ static BOOL find_any(const WCHAR *a, const WCHAR *b, WCHAR *out)
     return find_prog(a, out) || find_prog(b, out);
 }
 
+static void tiles_txt_sync(void);
 static void build_tiles(void)
 {
     WCHAR p[100];
@@ -2236,7 +2242,7 @@ static void build_tiles(void)
     add_tile(L"Desktop",  NULL, NULL, A_DESKTOP, I_HOME,   3);
     add_tile(L"Buttons",  NULL, NULL, A_KEYS,    I_KEYS,   6);
     add_tile(L"Themes",   NULL, NULL, A_THEME,   I_THEME,  3);
-    add_tile(L"Settings",    NULL, NULL, A_SETTING, I_GEAR,    3);
+    add_tile(L"Settings",    NULL, NULL, A_SETTING, I_THEME,    3);
     add_tile(L"Suspend",  NULL, NULL, A_SUSPEND, I_POWER,  5);
     add_tile(L"Restart",  NULL, NULL, A_RESTART, I_RESTART, 0);
     load_config();
@@ -3474,7 +3480,7 @@ static void tiles_txt_save_order(void) {
     int i, len;
     if (h == INVALID_HANDLE_VALUE) return;
     for (i = 0; i < g_ntiles; i++) {
-        if (g_tiles[i].act == A_RUN && g_tiles[i].path[0])
+        if (g_tiles[i].action == A_RUN && g_tiles[i].path[0])
             wsprintfW(wline, L"%s|%s\r\n", g_tiles[i].name, g_tiles[i].path);
         else
             wsprintfW(wline, L"@builtin|%s\r\n", g_tiles[i].name);
@@ -3525,8 +3531,8 @@ static void tiles_txt_sync(void) {
                     memset(&t, 0, sizeof(t));
                     lstrcpynW(t.name, p, 24);
                     lstrcpynW(t.path, bar + 1, 100);
-                    t.act = A_RUN;
-                    t.ico = I_APP;
+                    t.action = A_RUN;
+                    t.icon = I_APP;
                     ordered[out_n++] = t;
                 }
             }
@@ -3728,7 +3734,7 @@ static void tap_setting(int x, int y) {
             tiles_txt_save_order();
             repaint();
         } else if (x >= 222 && y >= 112 && y <= 144 && g_ntiles > 1) {
-            if (g_tiles[g_org_sel].act == A_RUN) {
+            if (g_tiles[g_org_sel].action == A_RUN) {
                 for (i = g_org_sel; i < g_ntiles - 1; i++) g_tiles[i] = g_tiles[i + 1];
                 g_ntiles--;
                 if (g_org_sel >= g_ntiles) g_org_sel = g_ntiles - 1;
@@ -3744,6 +3750,7 @@ static void tap_setting(int x, int y) {
         }
     }
 }
+
 
 static void draw_theme(HDC dc)
 {
@@ -3785,8 +3792,6 @@ static u8 *g_v2_toast_rgba = NULL;
 static int g_v2_toast_w = 0;
 static int g_v2_toast_h = 0;
 static void v2_blit_rgba(HDC dc, int dstX, int dstY, int w, int h, const u8 *rgba, int liftPct);
-
-static DWORD g_toast_t0 = 0;
 
 static void draw_toast_text(HDC dc, int l, int t, int r, int b)
 {
