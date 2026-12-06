@@ -3876,7 +3876,186 @@ static void v2_blit_rgba(HDC dc, int dstX, int dstY, int w, int h, const u8 *rgb
     DeleteObject(bm);
 }
 
+
+/* ==== SPEC v2 WIRING: Weather 56x56, Status Jewel, Active Boot, Sequences ==== */
+static u8 *g_v2_wx_rgba = NULL;
+static int g_v2_wx_key = -1;
+static u8 *g_v2_jwl_anim[3][24];
+static int g_v2_jwl_cnt[3] = {0, 0, 0};
+static int g_v2_jwl_idx = 0;
+static DWORD g_v2_jwl_tick = 0;
+static HBITMAP g_v2_seq_bm[2][80];
+static int g_v2_seq_cnt[2] = {0, 0};
+static int g_v2_seq_idx[2] = {0, 0};
+static DWORD g_v2_seq_tick[2] = {0, 0};
+static int g_v2_seq_loaded[2] = {0, 0};
+
+static const WCHAR *v2_wx_group(int c) {
+    if (c == 0) return L"clear";
+    if (c == 1) return L"mostlyclear";
+    if (c == 2) return L"partlycloudy";
+    if (c == 3) return L"overcast";
+    if (c == 45 || c == 48) return L"fog";
+    if (c >= 51 && c <= 55) return L"drizzle";
+    if (c == 56 || c == 57) return L"freezingdrizzle";
+    if (c == 61) return L"rainlight";
+    if (c == 63) return L"rain";
+    if (c == 65) return L"heavyrain";
+    if (c == 66 || c == 67) return L"freezingrain";
+    if (c == 71) return L"snowlight";
+    if (c == 73) return L"snow";
+    if (c == 75) return L"heavysnow";
+    if (c == 77) return L"snowgrains";
+    if (c >= 80 && c <= 82) return L"showers";
+    if (c == 85 || c == 86) return L"snowshowers";
+    if (c == 95) return L"thunder";
+    if (c == 96 || c == 99) return L"thunderhail";
+    return L"overcast";
+}
+
+static BOOL v2_draw_wx_56(HDC dc, int x, int y, int code, int is_day) {
+    int key, w = 0, h = 0;
+    WCHAR bn[48];
+    WCHAR dn = is_day ? L'd' : L'n';
+    if (!g_ft) return FALSE;
+    key = (code << 1) | (is_day ? 1 : 0);
+    if (key != g_v2_wx_key) {
+        if (g_v2_wx_rgba) { free(g_v2_wx_rgba); g_v2_wx_rgba = NULL; }
+        wsprintfW(bn, L"wx_%d_%c", code, dn);
+        g_v2_wx_rgba = v2_load_asset_rgba(bn, 56, 56, &w, &h);
+        if (!g_v2_wx_rgba) {
+            wsprintfW(bn, L"wx_%s_%c", v2_wx_group(code), dn);
+            g_v2_wx_rgba = v2_load_asset_rgba(bn, 56, 56, &w, &h);
+        }
+        if (!g_v2_wx_rgba && !is_day) {
+            wsprintfW(bn, L"wx_%d_d", code);
+            g_v2_wx_rgba = v2_load_asset_rgba(bn, 56, 56, &w, &h);
+            if (!g_v2_wx_rgba) {
+                wsprintfW(bn, L"wx_%s_d", v2_wx_group(code));
+                g_v2_wx_rgba = v2_load_asset_rgba(bn, 56, 56, &w, &h);
+            }
+        }
+        g_v2_wx_key = key;
+    }
+    if (!g_v2_wx_rgba) return FALSE;
+    v2_blit_rgba(dc, x, y, 56, 56, g_v2_wx_rgba, 0);
+    return TRUE;
+}
+
+static void v2_free_extra(void) {
+    int s, f;
+    if (g_v2_wx_rgba) { free(g_v2_wx_rgba); g_v2_wx_rgba = NULL; }
+    g_v2_wx_key = -1;
+    for (s = 0; s < 3; s++) {
+        for (f = 0; f < g_v2_jwl_cnt[s]; f++) {
+            if (g_v2_jwl_anim[s][f]) { free(g_v2_jwl_anim[s][f]); g_v2_jwl_anim[s][f] = NULL; }
+        }
+        g_v2_jwl_cnt[s] = 0;
+    }
+    for (s = 0; s < 2; s++) {
+        for (f = 0; f < g_v2_seq_cnt[s]; f++) {
+            if (g_v2_seq_bm[s][f]) { DeleteObject(g_v2_seq_bm[s][f]); g_v2_seq_bm[s][f] = NULL; }
+        }
+        g_v2_seq_cnt[s] = 0;
+        g_v2_seq_idx[s] = 0;
+        g_v2_seq_loaded[s] = 0;
+    }
+}
+
+static void v2_load_jwl_anims(void) {
+    static const WCHAR *names[3] = { L"status_green", L"status_orange", L"status_red" };
+    int s, f, w, h;
+    WCHAR bn[48];
+    for (s = 0; s < 3; s++) {
+        g_v2_jwl_cnt[s] = 0;
+        for (f = 1; f <= 24; f++) {
+            wsprintfW(bn, L"%s_%02d", names[s], f);
+            u8 *p = v2_load_asset_rgba(bn, 24, 24, &w, &h);
+            if (!p) break;
+            if (w == 24 && h == 24) g_v2_jwl_anim[s][g_v2_jwl_cnt[s]++] = p;
+            else free(p);
+        }
+    }
+}
+
+static void v2_ensure_seq(int slot) {
+    const WCHAR *base = (slot == 0) ? L"screensaver" : L"wallpaper";
+    int f, w, h, y, x;
+    WCHAR bn[48];
+    if (!g_ft || g_v2_seq_loaded[slot]) return;
+    g_v2_seq_loaded[slot] = 1;
+    for (f = 1; f <= 80; f++) {
+        wsprintfW(bn, L"%s_%03d", base, f);
+        u8 *rgba = v2_load_asset_rgba(bn, SCR_W, SCR_H, &w, &h);
+        if (!rgba) break;
+        if (w == SCR_W && h == SCR_H) {
+            BYTE *bits = NULL;
+            HBITMAP bm = make_dib16(g_back, SCR_W, SCR_H, &bits);
+            if (bm && bits) {
+                for (y = 0; y < SCR_H; y++) {
+                    WORD *dst = (WORD *)(bits + (size_t)(SCR_H - 1 - y) * SCR_W * 2);
+                    const u8 *src = rgba + (size_t)y * SCR_W * 4;
+                    for (x = 0; x < SCR_W; x++)
+                        dst[x] = pack555d(src[x * 4], src[x * 4 + 1], src[x * 4 + 2], x, y);
+                }
+                g_v2_seq_bm[slot][g_v2_seq_cnt[slot]++] = bm;
+            } else if (bm) DeleteObject(bm);
+        }
+        free(rgba);
+    }
+}
+
+static BOOL v2_blit_seq(HDC dc, int slot) {
+    HDC mdc;
+    HGDIOBJ old;
+    DWORD now;
+    if (!g_ft) return FALSE;
+    v2_ensure_seq(slot);
+    if (g_v2_seq_cnt[slot] <= 0) return FALSE;
+    now = GetTickCount();
+    if (now - g_v2_seq_tick[slot] >= 83) {
+        g_v2_seq_idx[slot] = (g_v2_seq_idx[slot] + 1) % g_v2_seq_cnt[slot];
+        g_v2_seq_tick[slot] = now;
+    }
+    mdc = CreateCompatibleDC(dc);
+    if (!mdc) return FALSE;
+    old = SelectObject(mdc, g_v2_seq_bm[slot][g_v2_seq_idx[slot]]);
+    BitBlt(dc, 0, 0, SCR_W, SCR_H, mdc, 0, 0, SRCCOPY);
+    SelectObject(mdc, old);
+    DeleteDC(mdc);
+    return TRUE;
+}
+
+static void v2_load_active(void) {
+    HANDLE h = CreateFileW(L"\\Storage Card\\Themes\\active.txt", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    char buf[128];
+    WCHAR wname[64];
+    DWORD rd = 0;
+    int i, n;
+    if (h == INVALID_HANDLE_VALUE) return;
+    if (ReadFile(h, buf, sizeof(buf) - 1, &rd, NULL) && rd > 0) {
+        buf[rd] = 0;
+        while (rd > 0 && (buf[rd - 1] == '\r' || buf[rd - 1] == '\n' || buf[rd - 1] == ' ')) buf[--rd] = 0;
+        n = MultiByteToWideChar(CP_UTF8, 0, buf, -1, wname, 63);
+        if (n > 1) {
+            for (i = 0; i < NBUILTIN; i++) {
+                if (!lstrcmpiW(wname, g_themes[i].name)) { g_theme = i; g_th = &g_themes[i]; CloseHandle(h); return; }
+            }
+            for (i = 0; i < g_ftn; i++) {
+                if (!lstrcmpiW(wname, g_ftlist[i])) {
+                    g_theme = NBUILTIN + i;
+                    lstrcpyW(g_ftdir, g_ftlist[i]);
+                    CloseHandle(h);
+                    return;
+                }
+            }
+        }
+    }
+    CloseHandle(h);
+}
+
 static void v2_free_all(void) {
+    v2_free_extra();
     int i;
     free(g_v2_plate); g_v2_plate = NULL;
     for (i = 0; i < MAX_TILES; i++) {
@@ -3949,6 +4128,7 @@ static BOOL v2_try_load_theme(void) {
     g_v2_status_rgba[0] = v2_load_asset_rgba(L"status_green", 24, 24, &w, &h);
     g_v2_status_rgba[1] = v2_load_asset_rgba(L"status_orange", 24, 24, &w, &h);
     g_v2_status_rgba[2] = v2_load_asset_rgba(L"status_red", 24, 24, &w, &h);
+    v2_load_jwl_anims();
 
     ft_path(p, g_ftdir, L"theme.txt");
     if (read_ascii(p, tb, sizeof(tb)) > 0) {
@@ -4234,7 +4414,7 @@ static BOOL ft_plain(HDC dc)
 {
     if (!g_ft || !g_ftdc[5])
         return FALSE;
-    BitBlt(dc, 0, 0, SCR_W, SCR_H, g_ftdc[5], 0, 0, SRCCOPY);
+    if (!v2_blit_seq(dc, 1)) BitBlt(dc, 0, 0, SCR_W, SCR_H, g_ftdc[5], 0, 0, SRCCOPY);
     return TRUE;
 }
 
@@ -4242,7 +4422,7 @@ static BOOL ft_wall(HDC dc)
 {
     if (!g_ft || !g_ftdc[3])
         return FALSE;
-    BitBlt(dc, 0, 0, SCR_W, SCR_H, g_ftdc[3], 0, 0, SRCCOPY);
+    if (!v2_blit_seq(dc, 0)) BitBlt(dc, 0, 0, SCR_W, SCR_H, g_ftdc[3], 0, 0, SRCCOPY);
     return TRUE;
 }
 
@@ -4375,6 +4555,26 @@ static void link_dot(HDC dc)
 static void link_dot_tick(void)
 {
     HDC wdc;
+    if (g_ft) {
+        int st = g_pc_link ? 0 : (g_batt_ac ? 1 : 2);
+        u8 *jwl = NULL;
+        v2_sync_leds(st);
+        if (g_v2_jwl_cnt[st] > 0) {
+            DWORD now = GetTickCount();
+            if (now - g_v2_jwl_tick >= 125) {
+                g_v2_jwl_idx = (g_v2_jwl_idx + 1) % g_v2_jwl_cnt[st];
+                g_v2_jwl_tick = now;
+            }
+            jwl = g_v2_jwl_anim[st][g_v2_jwl_idx % g_v2_jwl_cnt[st]];
+        } else {
+            jwl = g_v2_status_rgba[st];
+        }
+        if (jwl && g_wnd && GetForegroundWindow() == g_wnd) {
+            v2_blit_rgba(g_back, 1, 3, 24, 24, jwl, 0);
+            wdc = GetDC(g_wnd);
+            if (wdc) { BitBlt(wdc, 1, 3, 24, 24, g_back, 1, 3, SRCCOPY); ReleaseDC(g_wnd, wdc); }
+        }
+    }
     if (!g_pc_link || !g_ld_vis || g_ld_ok < 0 || !g_wnd || GetForegroundWindow() != g_wnd)
         return;
     g_ld_phase = (g_ld_phase + 1) & 3;
@@ -4538,6 +4738,7 @@ static void glass_reset(void)
 static void save_theme(void)
 {
     char b[48];
+    v2_load_active();
     if (g_theme >= NBUILTIN) {                  /* a file theme is saved by its folder name, so the list may change */
         const WCHAR *f = g_ftlist[g_theme - NBUILTIN];
         int i;
@@ -5055,7 +5256,7 @@ static void draw_weather_block(HDC dc, int l, int t, int r, int b)
         text(dc, f_small, C_DIM, L"conecteaz" U_A L" PC-ul", l, t + 40, r, t + 60, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         return;
     }
-    draw_wx_icon(dc, wx_kind(g_wx_code, g_wx_day), l + 22, t + 26);
+    if (!v2_draw_wx_56(dc, l + 10, t + 14, g_wx_code, g_wx_day)) draw_wx_icon(dc, wx_kind(g_wx_code, g_wx_day), l + 22, t + 26);
     wsprintf(s, L"%d\x00B0", g_wx_temp);
     shadowed(dc, f_over, C_TEXT, s, l + 46, t + 6, r, t + 44, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     wsprintf(s, L"se simte %d\x00B0", g_wx_feel);
