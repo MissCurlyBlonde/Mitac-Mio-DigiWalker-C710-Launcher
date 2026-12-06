@@ -3885,6 +3885,8 @@ static int g_v2_jwl_cnt[3] = {0, 0, 0};
 static int g_v2_jwl_idx = 0;
 static DWORD g_v2_jwl_tick = 0;
 static HBITMAP g_v2_seq_bm[2][80];
+static HDC g_v2_seq_dc[2][80];
+static HGDIOBJ g_v2_seq_old[2][80];
 static int g_v2_seq_cnt[2] = {0, 0};
 static int g_v2_seq_idx[2] = {0, 0};
 static DWORD g_v2_seq_tick[2] = {0, 0};
@@ -3954,6 +3956,7 @@ static void v2_free_extra(void) {
     }
     for (s = 0; s < 2; s++) {
         for (f = 0; f < g_v2_seq_cnt[s]; f++) {
+            if (g_v2_seq_dc[s][f]) { SelectObject(g_v2_seq_dc[s][f], g_v2_seq_old[s][f]); DeleteDC(g_v2_seq_dc[s][f]); g_v2_seq_dc[s][f] = NULL; }
             if (g_v2_seq_bm[s][f]) { DeleteObject(g_v2_seq_bm[s][f]); g_v2_seq_bm[s][f] = NULL; }
         }
         g_v2_seq_cnt[s] = 0;
@@ -3990,15 +3993,21 @@ static void v2_ensure_seq(int slot) {
         if (!rgba) break;
         if (w == SCR_W && h == SCR_H) {
             BYTE *bits = NULL;
-            HBITMAP bm = make_dib16(g_back, SCR_W, SCR_H, &bits);
-            if (bm && bits) {
+            HDC sdc = NULL;
+            HGDIOBJ sold = NULL;
+            HBITMAP bm = make_dib16(g_back, SCR_W, SCR_H, &sdc, &sold, &bits);
+            if (bm && sdc && bits) {
+                int idx = g_v2_seq_cnt[slot];
                 for (y = 0; y < SCR_H; y++) {
                     WORD *dst = (WORD *)(bits + (size_t)(SCR_H - 1 - y) * SCR_W * 2);
                     const u8 *src = rgba + (size_t)y * SCR_W * 4;
                     for (x = 0; x < SCR_W; x++)
                         dst[x] = pack555d(src[x * 4], src[x * 4 + 1], src[x * 4 + 2], x, y);
                 }
-                g_v2_seq_bm[slot][g_v2_seq_cnt[slot]++] = bm;
+                g_v2_seq_bm[slot][idx] = bm;
+                g_v2_seq_dc[slot][idx] = sdc;
+                g_v2_seq_old[slot][idx] = sold;
+                g_v2_seq_cnt[slot]++;
             } else if (bm) DeleteObject(bm);
         }
         free(rgba);
@@ -4017,12 +4026,8 @@ static BOOL v2_blit_seq(HDC dc, int slot) {
         g_v2_seq_idx[slot] = (g_v2_seq_idx[slot] + 1) % g_v2_seq_cnt[slot];
         g_v2_seq_tick[slot] = now;
     }
-    mdc = CreateCompatibleDC(dc);
-    if (!mdc) return FALSE;
-    old = SelectObject(mdc, g_v2_seq_bm[slot][g_v2_seq_idx[slot]]);
-    BitBlt(dc, 0, 0, SCR_W, SCR_H, mdc, 0, 0, SRCCOPY);
-    SelectObject(mdc, old);
-    DeleteDC(mdc);
+    (void)mdc; (void)old;
+    BitBlt(dc, 0, 0, SCR_W, SCR_H, g_v2_seq_dc[slot][g_v2_seq_idx[slot]], 0, 0, SRCCOPY);
     return TRUE;
 }
 
