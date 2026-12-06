@@ -3397,6 +3397,14 @@ static int theme_row_at(int x, int y)
 
 
 
+/* Forward declarations for ITEM 1 Settings sub-screen */
+static int g_v2_names = 1;
+static u8 *v2_load_asset_rgba(const WCHAR *baseNoExt, int maxw, int maxh, int *ow, int *oh);
+static void v2_blit_rgba(HDC dc, int dstX, int dstY, int w, int h, const u8 *rgba, int liftPct);
+static void draw_bar(HDC dc, int mode);
+static void draw_footer(HDC dc);
+static void repaint(void);
+
 /* ==== ITEM 1: DEDICATED SETTINGS SUB-SCREEN, + ADD PROGRAM TILE, ORGANIZE TILES ==== */
 static int g_set_view = 0; /* 0 = main settings, 1 = browse storage, 2 = organize tiles */
 static WCHAR g_br_dir[160] = L"\\Storage Card";
