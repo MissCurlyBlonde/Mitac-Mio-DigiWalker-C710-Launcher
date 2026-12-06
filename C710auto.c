@@ -1883,7 +1883,8 @@ static void redraw(void)
 static void toast(const WCHAR *s)
 {
     lstrcpyn(g_toast, s, 48);
-    g_toast_until = GetTickCount() + 3500;
+    g_toast_t0 = GetTickCount();
+    g_toast_until = g_toast_t0 + 4500;
     redraw();
 }
 
@@ -3785,6 +3786,35 @@ static int g_v2_toast_w = 0;
 static int g_v2_toast_h = 0;
 static void v2_blit_rgba(HDC dc, int dstX, int dstY, int w, int h, const u8 *rgba, int liftPct);
 
+static DWORD g_toast_t0 = 0;
+
+static void draw_toast_text(HDC dc, int l, int t, int r, int b)
+{
+    SIZE sz;
+    HGDIOBJ oldf;
+    int len = lstrlenW(g_toast), boxw = r - l, saved;
+    if (len <= 0 || boxw <= 8) return;
+    oldf = SelectObject(dc, f_small);
+    sz.cx = 0; sz.cy = 0;
+    GetTextExtentPoint32W(dc, g_toast, len, &sz);
+    SelectObject(dc, oldf);
+    if (sz.cx <= boxw) {
+        text(dc, f_small, C_TEXT, g_toast, l, t, r, b, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        return;
+    }
+    saved = SaveDC(dc);
+    IntersectClipRect(dc, l, t, r, b);
+    {
+        DWORD dt = GetTickCount() - g_toast_t0;
+        int span = sz.cx + 36;
+        int off = (dt > 550) ? (int)(((dt - 550) / 28) % (DWORD)span) : 0;
+        text(dc, f_small, C_TEXT, g_toast, l - off, t, l - off + sz.cx + 8, b, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        if (l - off + span < r)
+            text(dc, f_small, C_TEXT, g_toast, l - off + span, t, l - off + span + sz.cx + 8, b, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    }
+    RestoreDC(dc, saved);
+}
+
 static void draw_toast(HDC dc)
 {
     int x0 = 58, x1 = SCR_W - 58, y0 = 3, y1 = 27;
@@ -3793,10 +3823,10 @@ static void draw_toast(HDC dc)
         int ty = (BAR_H - g_v2_toast_h) / 2;
         if (ty < 0) ty = 0;
         v2_blit_rgba(dc, tx, ty, g_v2_toast_w, g_v2_toast_h, g_v2_toast_rgba, 0);
-        text(dc, f_small, C_TEXT, g_toast, tx + 6, ty, tx + g_v2_toast_w - 6, ty + g_v2_toast_h, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        draw_toast_text(dc, tx + 8, ty, tx + g_v2_toast_w - 8, ty + g_v2_toast_h);
     } else {
         rrect(dc, x0, y0, x1, y1, 10, C_DARK, C_ACCENT);
-        text(dc, f_small, C_TEXT, g_toast, x0 + 6, y0, x1 - 6, y1, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        draw_toast_text(dc, x0 + 8, y0, x1 - 8, y1);
     }
 }
 
@@ -7006,7 +7036,11 @@ static void on_timer(UINT id)
         }
         if (g_tickn % 600 == 0)
             save_time();                        /* so a reset starts from a recent time */
-        if (g_toast[0] && GetTickCount() >= g_toast_until) {
+        if (g_toast[0] && GetTickCount() < g_toast_until) {
+        draw_bar(g_back);
+        { HDC wdc = GetDC(g_wnd); if (wdc) { BitBlt(wdc, 0, 0, SCR_W, BAR_H, g_back, 0, 0, SRCCOPY); ReleaseDC(g_wnd, wdc); } }
+    }
+    if (g_toast[0] && GetTickCount() >= g_toast_until) {
             g_toast[0] = 0;
             redraw();
         }
