@@ -3422,8 +3422,17 @@ static void draw_theme(HDC dc)
 
 static void draw_toast(HDC dc)
 {
-    rrect(dc, 20, 4, SCR_W - 20, 28, 10, C_DARK, C_ACCENT);
-    text(dc, f_small, C_TEXT, g_toast, 20, 4, SCR_W - 20, 28, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    int x0 = 58, x1 = SCR_W - 58, y0 = 3, y1 = 27;
+    if (g_ft && g_v2_toast_rgba && g_v2_toast_w > 0 && g_v2_toast_h > 0) {
+        int tx = (SCR_W - g_v2_toast_w) / 2;
+        int ty = (BAR_H - g_v2_toast_h) / 2;
+        if (ty < 0) ty = 0;
+        v2_blit_rgba(dc, tx, ty, g_v2_toast_w, g_v2_toast_h, g_v2_toast_rgba, 0);
+        text(dc, f_small, C_TEXT, g_toast, tx + 6, ty, tx + g_v2_toast_w - 6, ty + g_v2_toast_h, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    } else {
+        rrect(dc, x0, y0, x1, y1, C_DARK, C_ACCENT);
+        text(dc, f_small, C_TEXT, g_toast, x0 + 6, y0, x1 - 6, y1, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
 }
 
 /* ---- modes ---- */
@@ -3923,6 +3932,7 @@ static BOOL v2_draw_wx_56(HDC dc, int x, int y, int code, int is_day) {
     key = (code << 1) | (is_day ? 1 : 0);
     if (key != g_v2_wx_key) {
         if (g_v2_wx_rgba) { free(g_v2_wx_rgba); g_v2_wx_rgba = NULL; }
+    if (g_v2_toast_rgba) { free(g_v2_toast_rgba); g_v2_toast_rgba = NULL; g_v2_toast_w = 0; g_v2_toast_h = 0; }
         wsprintfW(bn, L"wx_%d_%c", code, dn);
         g_v2_wx_rgba = v2_load_asset_rgba(bn, 56, 56, &w, &h);
         if (!g_v2_wx_rgba) {
@@ -3942,6 +3952,19 @@ static BOOL v2_draw_wx_56(HDC dc, int x, int y, int code, int is_day) {
     if (!g_v2_wx_rgba) return FALSE;
     v2_blit_rgba(dc, x, y, 56, 56, g_v2_wx_rgba, 0);
     return TRUE;
+}
+
+
+static u8 *g_v2_toast_rgba = NULL;
+static int g_v2_toast_w = 0;
+static int g_v2_toast_h = 0;
+
+static void v2_load_toast(void) {
+    if (g_v2_toast_rgba) { free(g_v2_toast_rgba); g_v2_toast_rgba = NULL; }
+    g_v2_toast_w = 0;
+    g_v2_toast_h = 0;
+    if (g_ft)
+        g_v2_toast_rgba = v2_load_asset_rgba(L"toast", 240, 32, &g_v2_toast_w, &g_v2_toast_h);
 }
 
 static void v2_free_extra(void) {
@@ -4134,6 +4157,7 @@ static BOOL v2_try_load_theme(void) {
     g_v2_status_rgba[1] = v2_load_asset_rgba(L"status_orange", 24, 24, &w, &h);
     g_v2_status_rgba[2] = v2_load_asset_rgba(L"status_red", 24, 24, &w, &h);
     v2_load_jwl_anims();
+    v2_load_toast();
 
     ft_path(p, g_ftdir, L"theme.txt");
     if (read_ascii(p, tb, sizeof(tb)) > 0) {
@@ -4447,7 +4471,7 @@ static BOOL ft_tile(HDC dc, int idx, const RECT *rc, BOOL down)
 
 static void draw_bg(HDC dc)
 {
-    if (g_ft) {
+    if (g_ft && (g_mode == M_MENU || g_mode == M_THEME)) {
         int k = ft_bg_index();
         if (g_ftdc[k]) {
             BitBlt(dc, 0, 0, SCR_W, SCR_H, g_ftdc[k], 0, 0, SRCCOPY);
@@ -4692,6 +4716,7 @@ static void draw_topbar_ex(HDC dc, const WCHAR *title, int mode)
         tb_text(dc, f_med, C_TEXT, title, TB_TX, 0, 190, BAR_H - 1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     if (mode == 1) {
         const WCHAR *s;
+        if (g_toast[0] && GetTickCount() < g_toast_until) return;
         COLORREF c;
         int w;
         if (g_pc_link) {
