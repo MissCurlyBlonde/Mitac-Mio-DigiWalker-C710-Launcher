@@ -1,0 +1,12 @@
+BlitFast
+DrawCloseBadge
+DrawStandby
+InitGapi
+Le16
+Le32
+Lz4Decompress
+PollVideoFrame
+RequestFullFrame
+SendTouchEvent
+WinMain
+WndProc
