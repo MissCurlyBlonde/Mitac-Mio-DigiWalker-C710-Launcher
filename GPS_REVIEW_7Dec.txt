@@ -1,0 +1,37 @@
+REVIEW OF C710_GPS.c (2521 lines, 70 functions)      7 Dec 2026       read, not compiled, not tested on the device
+WHAT IT DOES TODAY (good): finds the GPS port by trying COM ports and speeds (AutoFindGps); reads GGA (position, fix, satellites used, HDOP, altitude),
+  GSA (fix type, HDOP), GSV (up to 16 satellites: PRN, elevation, azimuth, signal), RMC (speed, course, UTC time and date); corrects the old-chip
+  date rollover (adds 7168 days until the year is >= 2025); Romanian summer/winter time (last Sunday rules); sets the system clock and launcher_time.txt
+  every 15 min; ETA to stations on a route, a train log, offline weather from the PC helper (corridor_weather.txt), an almanac (sun, moon, zodiac),
+  3 themes by sun position, a haptic click, hardware LEDs, an offline map page from brasov.c7m, 4 pages (Main, Route, Sky/Almanac, Map).
+FIRST, TWO RISKS TO FIX (small, high value)
+  1  LoadLibraryW("\Storage Card\NLEDDRVR.DLL") loads a CE 5 DRIVER dll from the card: the same kind of load that hung the first probe, and it may not
+     work on CE 4.2. Use NLedGetDeviceInfo / NLedSetDevice from coredll through GetProcAddress, log the result, never load the driver file.
+  2  NMEA checksums are NOT checked (the '*' is only skipped). The program sets the SYSTEM CLOCK from RMC, so one corrupted sentence can set a wrong
+     time or position. Check the XOR checksum of every sentence and ignore bad ones; also require status A and a plausible date before syncing.
+WHAT THE SATELLITES CAN GIVE THAT IS NOT USED YET
+  - GSA: which satellites are USED in the fix (PRN list), PDOP, VDOP (only HDOP is read).  GGA: geoid separation (true height above sea level), DGPS age.
+  - RMC: magnetic variation, mode indicator (A autonomous, D differential, E estimated, N not valid).  VTG: speed km/h and true/magnetic course.
+  - ZDA: UTC time + date + local zone offset.  GLL: position + status.  Talker ids GP / GL / GN: GLONASS and combined satellites are mixed together.
+  - More than 16 satellites in view are dropped; satellites used vs in view are not shown separately; no signal history.
+IDEAS (your taste: precise, beautiful, a bit "mathematical genius")
+  A  SKY PLOT: a polar disc (azimuth, elevation) with every satellite as a glowing dot, colour by signal, filled when used in the fix, plus signal bars.
+  B  QUALITY PAGE: fix type 2D/3D, PDOP/HDOP/VDOP, estimated accuracy in metres, time to first fix, satellites used / in view, fix history.
+  C  TRIP COMPUTER: distance, moving time, average / maximum speed, altitude gain and loss, a small altitude profile, stops.
+  D  TRACK LOG: 1 point per second to GPX on the SD card (the PC reads it), drawn on the offline map as a trail.
+  E  COMPASS and BEARING: true and magnetic north (declination from a small built-in model), distance and bearing to saved places (great-circle maths).
+  F  COORDINATES in several forms: degrees-minutes-seconds, UTM, MGRS, Maidenhead locator.   G  CLOCK QUALITY: GPS time versus the device clock, drift log.
+  H  SKY MATHS: sunrise, sunset, golden hour, twilights, solar noon, day length, moon rise and set, phase dates, planets: you already have the almanac core.
+  I  THE OFFLINE MAP: zoom levels, place names, scale bar, north arrow, the track, nicer line styles; tiles prepared by the PC helper.
+THE 3D MOON AND THE MOUNTAINS (your special requests: beauty first)
+  Today they are computed in code with sin / cos / sqrt on a device WITHOUT floating-point hardware, and the frame timer asks for 60 frames a second:
+  that is why animation can stutter. Proposal, same look or better:
+  MOON: a real lunar texture (an equirectangular PNG you can paint or generate, e.g. 512 x 256) wrapped on a sphere. Precompute once per minute into a cached
+  bitmap: per-pixel sphere normals from a table, lighting from the true sun direction with a soft terminator, earthshine on the dark side, anti-aliased limb,
+  libration and the tilt of the real moon as seen from Brasov. Between redraws the cached bitmap is just copied. Twinkling stars and a slow glow are cheap overlays.
+  MOUNTAINS: layered silhouettes (3-5 layers) from a real skyline profile of the Postavaru / Bucegi / Tampa direction made by the PC helper from elevation data,
+  painted once into wide bitmaps with haze, snow caps and rim light; scrolled by the heading (parallax per layer); sun and moon placed with the almanac and
+  hidden behind the ridge. All integer maths and tables; 15-20 fps is plenty and looks smooth.
+STRUCTURE   The file was assembled from 8 parts ("START SECTION 1 OF 8"): it needs the same numbered sections and a table of contents as the launcher (same tools).
+ORDER OF WORK (suggested)   1) the two risks (S)   2) clean structure + sky plot + quality page (M)   3) moon and mountains cache rewrite (L, your priority for beauty)
+  4) trip computer + track log (M)   5) map polish (M).   Tell me which feature you want first; each is one session item.

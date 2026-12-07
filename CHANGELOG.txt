@@ -1,3 +1,75 @@
+v25 (7 Dec 2026 ~10:40 UTC; STRUCTURE + SAFETY, NO BEHAVIOUR CHANGE; not built here, the build is on GitHub)
+    ADDED   C710auto.c now has a banner (what it is, how to read it, 8 rules for anybody who edits it), a TABLE OF CONTENTS and 36 numbered SECTION labels with a short
+            description and the main function names of each. COMMENTS ONLY: the program text without comments is IDENTICAL to the previous file (checked by the tool).
+            The old v7 header comment is kept below the banner as history. Section 24 and part of section 9 are marked DEAD CODE (Atelier carousel).
+    ADDED   PROJECT_MAP.txt (every function by section, every file and folder the launcher touches), START_HERE_FOR_AI.txt, HOW_TO_KEEP_THE_PROJECT_SAFE.txt (plain words).
+    ADDED   tools\c710_verify.py "the magnifying glass": checks ASCII, balanced brackets, missing includes, duplicate functions, FUNCTIONS LOST against a baseline, section
+            labels / table of contents, PURE markers; --snapshot copies the project to _backups; --update-baseline. check_project.bat and snapshot_project.bat run it by double-click.
+            Tested: it names a deleted function and a cut-off file. Baselines made for C710auto.c (299 functions), C710_GPS.c (70), C710_TMC.c (14), C710_WebTab.c (12).
+    ADDED   tools\c710_structure.py (the tool that wrote the labels; its proof: comments stripped, code identical).
+    ADDED   GPS_REVIEW_7Dec.txt: review of C710_GPS.c with 2 risks (LoadLibrary of NLEDDRVR.DLL from the SD card; NMEA checksums not checked while the system clock is set from RMC),
+            the satellite data not yet used, and a plan for the 3D moon and the mountains (cached bitmaps, tables, texture).
+    KEPT    the one-line Themes-screen fix of v24d (themescreen.png first). C710auto.c is the file of David's Updates.zip + that fix + the labels.
+    REMOVED nothing. 299 functions (same as before; the earlier 298 was a counting difference).
+
+v24d (6 Dec 2026 ~19:00 UTC; review): the new C710auto.c + c7img_v2.h were read (REVIEW_v2_loader_6Dec.txt). ONE BUG FIXED: the Themes screen asked for "themes", but themes.png is the
+    Themes tile icon (80x62): the loader now tries themescreen.png first. No other code changed. Recommendations (scratch DIB in v2_blit_rgba, sequence loading in slices,
+    drop try_decmp_dll, Atelier cleanup, version banner) are in the review. Function count unchanged (298).
+
+v24c (6 Dec 2026 ~19:00 UTC; ANALYSIS ONLY, no code changed): David's Updates.zip was analysed (ANALYSIS_6Dec_Updates.txt): C710auto.c 7382 lines / 298 functions
+    (v23: 266, none lost, 32 new), build blocker c7img_v2.h missing from the zip, Atelier code still present; TMC = guessed-protocol probe; WebTab = file polling over
+    ActiveSync + GX.DLL; SDHC patch = CE 4.0 drivers via MioAutoRun, capacity not speed.
+
+v24b (6 Dec 2026 ~07:20 UTC; documents only, no code): DAVID'S DECISIONS on the theme file system v2 are written into THEME_FILE_SPEC_v2.txt:
+    LAYERS: screen -> tile plate (tileplate.png, 80x62) -> tile icon (<name>.png, 80x62, same canvas) -> live tile name (on/off). Real 8-bit transparency.
+    NAMES: wallpaper.png = Photo frame, screensaver.png = Clock function (confirmed). Image SEQUENCES allowed for animation: 12 fps, 4-6 s loop = 48-72 frames
+           (60 best, 9 MB); loading estimated 0.1-0.15 s per PNG frame (to measure); long animations through a planned PC converter to one streamed .c7a file.
+    WEATHER: the PC sends Open-Meteo WMO weather_code (28 codes) + is_day; spec lists all 28, files wx_<code>_<d|n>.png 56x56 with group fallbacks.
+    OLD THEMES: kept (David: "we can't afford to lose any progress"); removal only after the new system is built, inspected and perfected.
+    NO LAUNCHER CODE CHANGED in this step.
+
+v24 CHECKPOINT (6 Dec 2026 ~07:00-08:00 UTC; NOT BUILT, NOT TESTED ON THE DEVICE; launcher checker 0 errors, decoders and overlays tested on a PC)
+    David then replaced the plan (see TODO "NEW PLAN 6 Dec"): theme feature only, everything below is kept as work in progress.
+    ADDED   VIEWER v2 (C710view.c + c7img.h): opens .png .jpg .jpeg .gif as well as .bmp. Own decoders, no DLLs: PNG (all colour types,
+            1-16 bit, palette, transparency, interlaced), GIF (first frame), JPEG baseline with smooth chroma upsampling, restart markers,
+            EXIF rotation, shrink-while-decoding (12 MP -> 1600x1200 in 0.33 s on a PC). Progressive JPEG says so in a message.
+            Tested on a PC against Pillow: 41 cases, PNG/GIF identical to the pixel, JPEG 54 dB or better; 900 corrupted files under the
+            memory sanitizer: 0 problems (this found and fixed an integer overflow). Integer maths only (no FPU on the device).
+    ADDED   launcher: the picture viewer is registered for .bmp .png .jpg .jpeg .gif (class C710pic); log line "viewer: ...".
+    ADDED   launcher: STATUS JEWEL recolour: theme.txt jewel=R recolours the painted jewel live green (PC linked, breathing) / orange (power,
+            no PC) / red (neither), keeping its glass highlights; redraws when the power state changes.
+    ADDED   launcher: BATTERY LEVEL BAR: theme.txt battbox=dx,dy,w,h lays a semi-transparent green/orange/red level bar over a painted battery
+            icon. Both are opt-in per theme; the builder writes them by default for master-layout boards (jewel=10, battbox=-16,11,27,14,
+            titles=3, homeicons=7); the two concept themes use battbox=off for now (their battery is painted in colour).
+    CHANGED launcher: a file theme never draws page arrows or page dots (they are painted).  Up to 16 file themes.
+    NOT DONE the removal of the dead Rose-gold "Atelier" carousel code (layout field, car_* helpers, atelier_* drawing, f_serif fonts): all
+            places are mapped (TODO) and it is to be done together with the new theme loader, in a careful single pass.
+    REMOVED nothing. All functions of v23 kept; new: ft_plain, ld_state, batt_overlay, pic_reg_default, register_pics (register_bmp replaced).
+    NOTE    The DLLs David sent (gx, imgdcmp, imgdcmp2, nleddrvr, zlib) were analysed: see TODO. They come from a CE 5 / Mobile 6 ROM, not from the
+            device. Nothing was changed because of them.
+
+v23 (4 Dec 2026, 01:24-~02:10 UTC; NOT BUILT, NOT TESTED ON THE DEVICE - checker 0 errors, no function lost, +1; theme files tested on the PC)
+    ADDED   TWO NEW THEMES from David's AI concepts (made on his Blueprint Sketch): "Rose Gold Velvet" (Concept 1, light, quilted rose-gold
+            velvet with pearls) and "Aero Glass" (Concept 2, dark Windows 7 Aero glass). Folders for \Storage Card\Themes\ + themes.txt.
+    ADDED   MASTER LAYOUT in the builder (tools\c710_theme_build.py v4): a board with SIX screens in 3 x 2 panels follows David's
+            MASTER BLUEPRINT (MASTER_Blueprint_Sketch_FINAL.png, also tools\master_blueprint.png; FINAL, never modified):
+            Home | plain wallpaper | Clock screen  /  tile screen 1 | tile screen 2 | Themes screen.
+            Every painted panel is FOUND by matching it against the blueprint (edge correlation, scale and position), so the tiles land
+            exactly on the 4 x 3 grid although the AI picture drifts a little. The plain wallpaper and the Clock panel (no structure) are
+            placed from their neighbours. The build prints "panel ... match 0.xx" and warns when a match is low. Old 4-panel boards still work.
+    ADDED   new picture files per theme: theme_bg.c7i (the Themes screen), plain_bg.c7i (the empty photo frame), wall.c7i = the Clock screen panel.
+    ADDED   launcher: the Themes screen uses theme_bg.c7i (rows, buttons, swatches are still drawn live on top, exactly over the painted
+            ones); the empty photo frame uses plain_bg.c7i. Both optional (old themes work as before).
+    ADDED   theme.txt titles=N (bit0 "Home", bit1 the Themes title are PAINTED in the picture: the launcher then does not write its own)
+            and link=RRGGBB (colour of "PC connected", the mint is unreadable on a light theme). Board .txt: titles=, link=, cleantheme=1, cleanhome=1.
+    ADDED   builder clean_bar(): paints lettering out of a top bar from the clean part of the same bar (no smear). Used on Aero Glass, whose
+            Themes screen kept the blueprint's placeholder word "Theme".
+    DECIDED the baked jewel / arrows / page dots of the concepts stay in the pictures (chrome=baked); the live link light glows on the jewel.
+            Home card icons (battery, SD, SSD) are painted (homeicons=7): the icon is fixed, value text and glow bar stay live.
+    NOT YET Concept weather icons (Fresh new concepts\weather icons ...) are NOT used yet: ITEM W (sprite loader) is still to do.
+    CHANGED up to 16 file themes (was 8): the list already has 9, the 9th (Aero Glass) would not have appeared; the list has 4 pages of 5 rows.
+    REMOVED nothing. All 265 functions of v21 kept; 1 new: ft_plain (ft_extra got two more parameters).
+
 C710 PINK LAUNCHER - WHAT CHANGED, VERSION BY VERSION
 =====================================================
 Rule: nothing is removed without being listed here. Checked on every version by comparing the
@@ -239,7 +311,7 @@ v18 (3 Dec 2026, session started 00:10 UTC = 02:10 Romania; NOT YET TESTED ON TH
             sb_span, sb_arc256, sb_time, sb_wrap, sb_circ, bar_now, bar_ready, bar_save, bar_range, bar_stats. Every other function of v17 is kept.
 
 FILES
-    C710auto.c           launcher (v18: layout fixed, seconds bar round the 4 edges, lighter on the CPU)
+    C710auto.c           launcher (v20)
     C710view.c           picture viewer
     c710_mirror.py       NEW - live screen mirror on the PC (needs c710_display.py next to it)
     TODO_HANDOVER.txt    NEW - the plan for the next sessions (read first)
@@ -285,3 +357,56 @@ v19 (3 Dec 2026, from your v18 zip; NOT YET BUILT / TESTED ON THE DEVICE - no AR
     REMOVED sb_apply, sb_rect, sb_span (replaced by sb_build, sb_paint, sb_seg_box and helpers). Nothing else.
     NOTE    The old C710auto.exe (v18, the build you tested as "working") is kept as old_builds\C710auto_v18_TESTED_OK.exe. The new C710auto.exe
             has to be built on GitHub from C710auto.c as usual; if anything is wrong, copy the old one back.
+
+v20 (3 Dec 2026, from your v19 zip; NOT YET BUILT / TESTED ON THE DEVICE - no ARM compiler in the session; checker 0 errors,
+     tools\bar_test.py ALL TESTS PASSED, function list: nothing removed, nothing added; two small defines added)
+    TESTED  v19 on the device (your screens + launcher_log.txt, 3 Dec 2026): the link light turns mint green ("PC connected" on Home),
+            "link:" lines appear in the log, the round-cornered ring shows on the Clock screen, Festive/Sophisticated/Magic themes load
+            (18 of 18 tiles), sounds found, battery 75 -> 100 percent logged, Suspend and Restart work. The only fault you found is fixed below.
+    FIXED   The glow of the link-light dot touched the first letter of "Home" and the time on the tile screens. Text in the top bar now
+            starts at x 28 instead of 24 (one define, TB_TX): "Home", all other titles, and the time on the tile screens; the date on the
+            tile screens moves along with the time. The dot itself did not move (it sits at the same place in every theme).
+    CHANGED The seconds bar on the Clock screen is 75 % opaque (SB_OPACITY 192 of 256): the wallpaper shows through the gold bar, its
+            glow and its bright tip. Only the bar colour is blended less; the dark track under it is unchanged. Change the one number
+            SB_OPACITY to adjust (256 = solid, 160 = 62 %). The PC test of the ring (no gap, no pixel twice, incremental == full) still passes.
+    ADDED   LAYOUT_BLUEPRINT.png + tools\c710_blueprint.py: the base layout of the interface drawn with every measurement (Home, tile screen,
+            Clock screen, page map) - your "rough sketch" for designing artwork. Red = keep free, orange = proposed, white = fixed by the code.
+    OBSERVED in launcher_log.txt (not changed yet, on the to-do list): in the first run the seconds bar ran at 28-29 frames/s; in the second run, with
+            the PC helper active (sync, heartbeat, repllog), the same bar ran at only 7-12 frames/s although the cost per frame stayed 0.6-1.2 ms.
+            So something else takes the processor's time while the PC is linked. To investigate with the helper open and closed.
+    NOTE    The v19 build you tested is kept as old_builds\C710auto_v19_TESTED_OK.exe. Build v20 from C710auto.c on GitHub as usual.
+    REMOVED nothing.
+
+v22 (3 Dec 2026, ~08:20-08:45 UTC; David at >90% of the 5 h limit again: PC side only, C710auto.c UNCHANGED, no new .exe)
+    ADDED   BLUEPRINT SKETCH THEME: a neutral, unstyled file theme built to the pixel from ARTWORK_CONTRACT.txt. David installs it on the
+            device, screenshots every launcher screen and uses the screenshots as the base for AI image generators.
+            tools\c710_blueprint.py draws the board "Blueprint Sketch.png" (+ .txt with chrome=live); tools\c710_theme_build.py turns it
+            into the theme folder (3 backgrounds + wall + 18 tiles + theme.txt; verified). Flat grey, header/footer bands, clock card,
+            three Home cards, 18 tile plates with ONE consistent line-icon set (Photos Videos Music Paint Solitaire Screenshot Tasks Files
+            Clock PC-screen Set-time ActiveSync Taskbar Desktop Buttons Themes Suspend Restart), tile labels left calm. Everything else (link
+            light, title, date, arrows, page dots, Home icons and bars, tile names, clock and seconds ring) is drawn live by the launcher.
+    ADDED   SKETCH_SCREENSHOT_LIST.txt: which screens to capture and tips for the AI step.
+    CHANGED Themes\themes.txt gets the line "Blueprint Sketch|" (the sketch is the 7th file theme; FT_MAX is 8).
+    NOTE    Claude cannot generate artwork with an image model: it can only draw with code (told David). The AI concepts David made with
+            Google Flow (Nano Banana 2.1) are in Concepts\Theme concepts and Concepts\Weather icons: NOT yet analysed (no budget left).
+    REMOVED nothing. No launcher function changed (233+ functions identical to v21).
+
+v21 (3 Dec 2026, from your v20 zip; NOT YET BUILT / TESTED ON THE DEVICE - no ARM compiler in the session; checker 0 errors,
+     tools\bar_test.py ALL TESTS PASSED, nothing removed, 2 functions added). David at >90% of his limit: small session by design.
+    CHANGED The seconds bar on the Clock screen is 50 % opaque (SB_OPACITY 128; v20 had 75 %). tools\bar_test.c: the "lit pixel" threshold lowered
+            (red above 6 of 31 instead of 20) because a 50 % blend of a dark background never reaches 20; every structural check of the ring
+            (no gap, no pixel twice, incremental == full repaint, round corners, clockwise order) still passes unchanged.
+    ADDED   COLOUR-CODED GLOWING BARS ON HOME (battery, SD card, memory): colour runs red -> amber -> green (good_color), with a highlight line on
+            top, a darker underside, a bright tip and a soft glow past the end (stat_bar_glow, 5 px high, same 74 px width, same place).
+            Battery: green = charged, red = empty (the 25 % steps give red/amber-red/amber-green/green: the colour blends smoothly between them).
+            SD card and memory: the bar length is the USED part (as before), the colour is the FREE part: nearly full = red, roomy = green.
+            Not done yet: the gliding shimmer while charging (needs its own small timer and a test) - the next window, ITEM S.
+            The old stat_bar() stays in the file (unused now, kept for safety).
+    ADDED   weather_icon_sample.png + tools\c710_weather_icon_preview.py: ONE sample icon (partly cloudy, day) rendered the way the device could show
+            it: glossy sun and cloud, 8x supersampling, shrunk to 56 px, reduced to RGB555, shown on four backgrounds at 4x and at real size.
+            For your judgement; nothing of it is in the launcher yet (ITEM W).
+    CHANGED LAYOUT_BLUEPRINT.png and tools\c710_blueprint.py: FINAL for artwork. Your decisions applied: no battery % in the top bar, landscape only,
+            the 6 free slots on page 3 reserved and left empty (no tools for now). Seconds ring caption now says 50 %.
+    ADDED   ARTWORK_CONTRACT.txt: every zone of every screen as exact pixel numbers (top bar, link-light keep-free zone, Home card zones, glow bar strip,
+            tile grid, label band, footer, Clock screen ring) - the contract for the artwork you will design. It does not move any more.
+    REMOVED nothing.

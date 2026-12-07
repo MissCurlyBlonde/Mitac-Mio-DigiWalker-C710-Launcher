@@ -1,0 +1,301 @@
+PROJECT MAP of C710auto.c  -  v25 (structured, 7 Dec 2026)
+==============================================================================
+
+Read this together with the table of contents at the top of C710auto.c. Every section has a number; search for
+"SECTION 12" in the file to jump to it. Sections are in file order; related code that grew later sits in a later section.
+
+SECTION 01  ROMANIAN TEXT, FONTS AND SMALL HELPERS   (line 421)
+    what: Romanian letters in Tahoma (ro_fix), day/month names, fonts, byte readers, lerp, the debug
+                  log (log_line -> launcher_log.txt).
+    functions: ro_fix, ro_upper, time_mark, mkfont_ex, rd16, rd32, signal_evt, pm_activity, mkfont,
+                  iabs, lerp, starts_with, base_name, log_line
+
+SECTION 02  PICTURE TOOLS   (line 576)
+    what: Blur, LZ4 unpacking, RGB555 packing, box average, backdrops, glass tiles, and the c7m2
+                  patch decoder used by the PC mirror.
+    functions: blur_h, blur_v, lz4_decode, unpack555, pack555, pack555d, bmp_px, box_avg,
+                  make_backdrop, compose_fit, isqrt_i, rr_cover, glass_tile, lighten555, rd16le,
+                  apply_c7m2
+
+SECTION 03  FILE THEME PARSING (theme.txt, v1 theme files)   (line 1011)
+    what: Pure functions that read theme.txt (colours, flags, sound names), the themes.txt list, and
+                  blend a tile picture over the screen.
+    functions: ft_hexv, ft_hex6, ft_parse, ft_ok, ft_blend, ft_find, ft_extra, ft_list
+
+SECTION 04  SECONDS BAR (the ring along the 4 edges of the screen)   (line 1240)
+    what: Geometry and pixel painting of the clock's seconds bar: 15 s per edge, clockwise,
+                  anti-aliased tip, integer maths only.
+    functions: sb_mix, sb_isqrt, sb_strength, sb_fr, sb_add, sb_cs, sb_build, sb_paint, sb_seg_box,
+                  sb_arc256, sb_wrap, sb_circ, sb_time
+
+SECTION 05  DRAWING PRIMITIVES   (line 1589)
+    what: Bitmaps (make_dib16), boxes, text with shadow, rounded rectangles, ellipses, polygons,
+                  gradients: everything else draws with these.
+    functions: dib16_only, make_dib16, box, text, shadowed, ink_on, ink_off, rrect, ell, poly, seg,
+                  grad_rrect
+
+SECTION 06  TILE ICONS (vector glyphs)   (line 1734)
+    what: The small icons drawn by code for the built-in tiles (photo, clock, calendar, folder,
+                  music, monitor, power, restart...).
+    functions: icon_photo, icon_clock, icon_cal, icon_folder, icon_bar, icon_home, icon_grid,
+                  icon_music, icon_monitor, icon_video, icon_sync, icon_keys, icon_task, icon_paint,
+                  icon_card, icon_theme, icon_app, arc_pieces, icon_power, icon_restart, draw_icon,
+                  redraw, toast
+
+SECTION 07  SAVED SETTINGS AND launcher.txt   (line 2007)
+    what: Reading/writing small text files on the card (positions, clock choice, theme), load_saved,
+                  add_tile and load_config (launcher.txt).
+    functions: parse_num, read_ascii, write_ascii, num_to_ascii, ascii_int, save_homekey,
+                  save_clock_pos, save_homepos, load_saved, add_tile, load_config
+
+SECTION 08  FINDING PROGRAMS AND BUILDING THE TILE LIST   (line 2310)
+    what: find_prog/find_any look for programs on the card; build_tiles makes the tile list;
+                  tiles.txt keeps the order.
+    functions: file_exists, find_prog, find_any, build_tiles
+
+SECTION 09  TILE GRID, PAGES, TOUCH HIT TEST   (line 2378)
+    what: Where each tile sits (4 x 3 grid), pages, which tile was touched. Contains DEAD carousel
+                  code (car_*), to be removed.
+    functions: tile_rect, page_count, total_pages, tile_page, car_active, car_hit, car_step,
+                  tile_at, change_page
+
+SECTION 10  RUNNING PROGRAMS AND THE PC SYNC PROGRAM   (line 2494)
+    what: Lists and closes running programs (never the protected ones), starts/stops the ActiveSync
+                  helper process.
+    functions: protected_name, scan_procs, kill_apps, sync_running, sync_kill, sync_start
+
+SECTION 11  HARDWARE KEYS   (line 2637)
+    what: Reads the device keys through GetAsyncKeyState (hardware Home key) and runs the key timer.
+    functions: get_key_fn, key_down, update_key_timer
+
+SECTION 12  HOME BUTTON, TASKBAR, DESKTOP, STARTING PROGRAMS   (line 2682)
+    what: The draggable home button, going back to the launcher, showing the taskbar/desktop,
+                  starting a program.
+    functions: go_home, show_home, draw_home_btn, HomeProc, run_app, toggle_taskbar, go_desktop
+
+SECTION 13  PC SCREEN (Display) AND PHOTO FRAME: BUFFERS AND PICTURES   (line 2865)
+    what: Canvas and patches of the Display/Mirror function, keyframe requests, photo frame scanning
+                  and picture loading (BMP, imgdecmp attempt).
+    functions: free_image, make_canvas, apply_bmp_patch, apply_patch, request_keyframe, scan_frames,
+                  ce_img_read, ce_img_prog, try_decmp_dll, load_imgdecmp_fit, load_frame,
+                  show_frame, reset_slide
+
+SECTION 14  FILE ASSOCIATIONS, VIDEO LIST AND PLAYER   (line 3166)
+    what: Registers file types, command line, finds videos, picks the player, launches it, draws the
+                  video list.
+    functions: reg_default, parse_cmd, is_video_ext, scan_dir, scan_videos, pick_player,
+                  reg_handler, launch_video, video_row_at, video_scroll, draw_video
+
+SECTION 15  KEY TESTER SCREEN   (line 3456)
+    what: The screen that shows which hardware key was pressed (history list).
+    functions: khist_add, key_msg, on_key_timer, draw_keys
+
+SECTION 16  THEMES LIST, SETTINGS TILE, TILE ORDER FILE, TOASTS   (line 3562)
+    what: The Themes screen rows, the Settings tile (names on/off, tile order), tiles.txt saving,
+                  the file browser and the small pop-up messages.
+    functions: theme_row_at, v2_subscreen_bg, v2_save_names_flag, tiles_txt_append_line,
+                  tiles_txt_save_order, tiles_txt_sync, br_scan, br_make_label, draw_setting,
+                  tap_setting, draw_theme, draw_toast_text, draw_toast
+
+SECTION 17  SCREEN MODES, SET TIME, SUSPEND / RESTART, TILE ACTIONS   (line 4035)
+    what: set_mode (which screen is shown), dimming, the manual Set Time screen, suspend and
+                  restart, what each tile does (do_tile).
+    functions: keeps_awake, set_mode, dim, begin_settime, st_step, st_button, st_save, coredll_fn,
+                  do_suspend, do_restart, do_tile
+
+SECTION 18  BACKGROUND PICTURES   (line 4264)
+    what: Gradient background, menu_bg.bmp / clock_bg.bmp loading, the blurred glass base used by
+                  the built-in themes.
+    functions: make_background, read_bmp, load_bg_file, build_glass_base
+
+SECTION 19  THEME FILE SYSTEM v2 (PNG themes) AND LEDS   (line 4411)
+    what: Reads PNG pictures straight from the theme folder: screens, tile plate/icon/press layers,
+                  weather 56 px, jewel animation, image sequences, active theme, LEDs.
+    functions: v2_sync_leds, v2_slug, v2_load_rgba_file, v2_load_asset_rgba, v2_blit_rgba,
+                  v2_wx_group, v2_draw_wx_56, v2_load_toast, v2_free_extra, v2_load_jwl_anims,
+                  v2_ensure_seq, v2_blit_seq, v2_load_active, v2_free_all, v2_save_active,
+                  v2_load_bg_slot, v2_try_load_theme, v2_draw_tile
+
+SECTION 20  FILE THEMES v1 (.c7i / .c7t made by the builder)   (line 4807)
+    what: The older theme loader: backgrounds, tile pictures, sounds, theme list, colours. Kept
+                  working for the old themes.
+    functions: ft_path, ft_read, ft_add, ft_colours, ft_scan, ft_unload, ft_load_bg, ft_load,
+                  snd_play, ft_bg_index, ft_plain, ft_wall, ft_tile
+
+SECTION 21  BACKGROUND DRAWING AND THE STATUS JEWEL (link light)   (line 5099)
+    what: draw_bg picks the right background; the jewel at the top left shows the PC link;
+                  pc_link_poll watches the USB link.
+    functions: draw_bg, pc_seen, ld_alpha, ld_patch, link_dot, link_dot_tick, pc_link_poll,
+                  usb_glyph
+
+SECTION 22  TOP BAR   (line 5292)
+    what: The top bar text: title, date and time, PC text; skipped parts when the picture already
+                  has them.
+    functions: tb_text, text_w, draw_topbar_ex, draw_topbar
+
+SECTION 23  APPLYING THEMES, GLASS TILES, TILE DRAWING, FOOTER   (line 5390)
+    what: apply_theme / save_theme, the glass tile look, draw_tile (plate, icon, name, press), the
+                  page dots and arrows (built-in themes only).
+    functions: glass_reset, save_theme, apply_theme, glass_blit, shrink555, draw_icon_small,
+                  draw_tile, draw_footer
+
+SECTION 24  HOME PAGE: BATTERY, SD CARD, MEMORY, WEATHER, WIDGETS   (line 5641)
+    what: Reads power/SD/memory, draws the stat bars, the weather icons and text, and the whole Home
+                  page (draw_widgets).
+    functions: get_pwr, refresh_stats, fmt_mb, card_blit, stat_bar, good_color, stat_bar_glow,
+                  wx_kind, wx_cond, wx_cloud, wx_sun, wx_moon, draw_wx_icon, draw_weather_block,
+                  wx_line, draw_widgets
+
+SECTION 25  DEAD CODE: ATELIER CAROUSEL (switched off, to be removed)   (line 6084)
+    what: The old rose-gold carousel layout. Never runs (layout is always 0). Remove only together
+                  with car_*, f_serif and the layout field.
+    functions: atelier_header, atelier_card, atelier_footer, draw_atelier
+
+SECTION 26  TILE MENU DRAWING   (line 6178)
+    what: Draws a tile page: background, tiles, names, footer, jewel.
+    functions: draw_menu
+
+SECTION 27  CLOCK SCREEN   (line 6214)
+    what: The big clock, its position/size, the seconds bar timer and statistics, draw_clock.
+    functions: clock_size, clock_pos, soft_clock, bar_ready, bar_now, bar_save, bar_range,
+                  clock_bench, bar_stats, bar_timer, draw_clock
+
+SECTION 28  PHOTO FRAME, PC SCREEN, SET TIME SCREEN AND THE MAIN render()   (line 6569)
+    what: Draws the photo frame, the PC (Display) screen, the Set Time screen and chooses what
+                  render() paints.
+    functions: draw_frame, blit_image, draw_pc, pm_button, draw_settime, render
+
+SECTION 29  UPDATING THE LAUNCHER FROM THE PC   (line 6689)
+    what: C710auto.new on the card is swapped in by a temporary copy of the launcher.
+    functions: exe_dir, check_update, do_swap
+
+SECTION 30  TOUCH INPUT   (line 6790)
+    what: on_down / on_move / on_up and the taps of every screen (home widgets, tiles, themes list,
+                  settings, clock...).
+    functions: on_widget, on_move, on_down, request_weather, home_tap, on_up, put_le32, put_le16
+
+SECTION 31  SCREENSHOT AND MIRROR REQUEST   (line 7058)
+    what: Saves the screen as a BMP (C710_screen_*.bmp) and answers the PC's mirror/screenshot
+                  request.
+    functions: capture_screen_bmp, check_mirror_req
+
+SECTION 32  INFORMATION FROM THE PC: CLOCK, WEATHER, BATTERY   (line 7148)
+    what: Reads the PC sync text (key=value), sets the clock, weather and the rest (apply_info),
+                  remembers time across resets.
+    functions: kv_find, kv_int, app_num, save_time, restore_time, sync_clock, apply_info
+
+SECTION 33  TIMERS   (line 7315)
+    what: The timer handler: clock tick, bar timer, slideshow, key timer, sync polling.
+    functions: on_timer
+
+SECTION 34  WINDOW PROCEDURE   (line 7428)
+    what: Receives every Windows message and sends it to the right section.
+    functions: WndProc
+
+SECTION 35  FONT SETUP AND PICTURE FILE ASSOCIATIONS   (line 7475)
+    what: Checks Tahoma / Courier New Romanian glyphs, creates the fonts, registers .bmp for the
+                  viewer.
+    functions: face_exists, glyph_ok, setup_fonts_ro, bmp_reg_default, register_bmp
+
+SECTION 36  PROGRAM START (WinMain)   (line 7603)
+    what: Creates the window, loads settings and the theme, starts the timers and runs the message
+                  loop.
+    functions: WinMain
+
+FILES AND FOLDERS THE LAUNCHER TOUCHES (text found in the code)
+------------------------------------------------------------------------------
+    %s\C710auto.exe
+    *.bmp
+    *.png
+    .bmp
+    .exe
+    .png
+    BlueSoleil.exe
+    C710auto.exe
+    C710view.exe
+    Calculator.exe
+    Contact.exe
+    ITaskMgr.exe
+    MP3Player.exe
+    MainShell.exe
+    MioAlert.exe
+    MioUtility.exe
+    PictureViewer.exe
+    PocketArtist.exe
+    PocketArtist\PocketArtist.exe
+    PrintScreen.exe
+    Put .bmp pictures in
+    ST.exe
+    Solitaire2.exe
+    Solitaire\Solitaire2.exe
+    Suspend asked, see launcher_log.txt
+    \My Flash Disk\Storage Card
+    \My Flash Disk\Storage Card\CorePlayer\videoplayer.exe
+    \My Flash Disk\Storage Card\Important programs
+    \My Flash Disk\Storage Card\TCPMP\PLAYER.EXE
+    \My Flash Disk\TCPMP\player.exe
+    \Storage Card
+    \Storage Card\CorePlayer\videoplayer.exe
+    \Storage Card\Frame
+    \Storage Card\IMGDECMP.DLL
+    \Storage Card\ImgDcmp2.dll
+    \Storage Card\Important programs
+    \Storage Card\Important programs\Media Player\player.exe
+    \Storage Card\Media Player\player.exe
+    \Storage Card\MioAutoRun\CorePlayer\videoplayer.exe
+    \Storage Card\MioAutoRun\TCPMP\player.exe
+    \Storage Card\Movies
+    \Storage Card\TCPMP\player.exe
+    \Storage Card\Themes\%s\%s
+    \Storage Card\Themes\%s\theme.txt
+    \Storage Card\Themes\*
+    \Storage Card\Themes\active.txt
+    \Storage Card\Themes\themes.txt
+    \Storage Card\Video
+    \Storage Card\Videos
+    \Storage Card\clock_bg.bmp
+    \Storage Card\launcher.txt
+    \Storage Card\launcher_clock.txt
+    \Storage Card\launcher_key.txt
+    \Storage Card\launcher_log.txt
+    \Storage Card\launcher_pos.txt
+    \Storage Card\launcher_theme.txt
+    \Storage Card\launcher_time.txt
+    \Storage Card\menu_bg.bmp
+    \Storage Card\tiles.txt
+    \Temp\c710cap.req
+    \Temp\c710frame.bmp
+    \Temp\c710info.txt
+    \Temp\c710need.txt
+    \Temp\c710pc.txt
+    \Temp\c710screen.bmp
+    \Temp\c710screen.new
+    \Temp\c710swap.exe
+    \Temp\c710want.txt
+    \Windows
+    \Windows\MP3Player.exe
+    \Windows\explorer.exe
+    \Windows\repllog.exe
+    coreplayer.exe
+    device.exe
+    explorer.exe
+    filesys.exe
+    gwes.exe
+    nk.exe
+    pc: repllog.exe is NOT running
+    pc: repllog.exe is running
+    playerce5.exe
+    rapisrv.exe
+    repllog.exe
+    services.exe
+    sync: could not start repllog.exe
+    sync: started repllog.exe
+    sync: started repllog.exe (%d more starts not logged)
+    theme.txt
+    theme: folder has no usable theme.txt, left out of the list
+    update: could not copy the launcher to \Temp
+    update: could not free C710auto.exe, keeping the old launcher
+    videoplayer.exe
+    viewer: .bmp files now open in C710view.exe
+    viewer: C710view.exe not found (put it on the SD card or in My Flash Disk), .bmp association left alone
+    viewer: could not write the .bmp association

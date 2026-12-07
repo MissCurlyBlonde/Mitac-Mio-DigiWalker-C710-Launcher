@@ -1,0 +1,428 @@
+TODO AND HANDOVER  -  Mitac Mio DigiWalker C710 launcher
+=======================================================
+Written by me, for me. READ THIS FIRST, then CHANGELOG.txt and PROMISES.txt.
+The project belongs to David (graphic designer, Romania, writes English, native Romanian). He is generous,
+honest, and tired of the usage limit. He wants working results, short plans, and nothing forgotten.
+He called this project important: treat the old device with respect and do the best work, not the fastest.
+
+>>> v22 (3 Dec 2026 ~08:45 UTC; David at >90% of the limit AGAIN; PC side only, launcher UNCHANGED, NO new .exe): BLUEPRINT SKETCH THEME done
+>>> (tools\c710_blueprint.py + theme folder "Blueprint Sketch" + SKETCH_SCREENSHOT_LIST.txt). David screenshots the device screens and feeds them to
+>>> AI generators (Windows 7 Aero, girly, masculine, generic, Christmas ...), then builds boards that follow ARTWORK_CONTRACT.txt.
+>>> I told him honestly: Claude has NO image-generation model; it can only draw with code (fine for sketches, not for painted art).
+>>> NEW FILES from David: Concepts\Theme concepts (11 AI concepts: Christmas, Girly x2, Glassmorphism, Luxury skeuomorphic, Masculine, Minimalist
+>>> organic, Painting, Valentines, Windows 7 Aero x2) and Concepts\Weather icons (day/night sets, transparent PNGs) made with Google Flow / Nano Banana 2.1.
+>>> They drift in layout: concepts only. NOT YET ANALYSED.
+>>> NEXT SESSION (start with "Continue", write the time) = (1) ask for his screenshots of the sketch on the real device: are zones, arrows, dots,
+>>> ring and link light exactly where the contract says? fix the sketch if not; (2) review the weather icon PNGs for ITEM W (weather sprite loader: day/night,
+>>> 56 px and 24 px, alpha) and the theme concepts (which are usable as boards after David cleans them); (3) ITEM S part 2 (charging shimmer);
+>>> (4) VIEWER v2 (png/jpeg/gif); (5) snow/countdown/season switch. ONE L-sized item per fresh session; this session was S+M only.
+>>> v25 (7 Dec 2026 ~10:40 UTC): STRUCTURE + SAFETY delivered (banner, TOC, 36 SECTION labels in C710auto.c, PROJECT_MAP.txt, tools\c710_verify.py + baselines, START_HERE_FOR_AI.txt, HOW_TO_KEEP_THE_PROJECT_SAFE.txt).
+>>> DAVID'S INSTRUCTION (7 Dec): Claude is the main maintainer and is RESPONSIBLE for the integrity of the project: keep everything maintained, backed up, with clear instructions, check
+>>> everything "with a magnifying glass" (use tools\c710_verify.py on EVERY file David or other AIs send; name what is lost or broken; restore it). Other AIs work in parallel: always ask for the
+>>> current files from GitHub before merging and never assume the zip in hand is the newest. He cannot code or build: explain in plain words.
+>>> GPS: David's C710_GPS.c (time sync from satellites works) reviewed: GPS_REVIEW_7Dec.txt. FIRST FIXES (S): replace LoadLibraryW(NLEDDRVR.DLL) by coredll NLed calls; check NMEA checksums before
+>>> the system clock is set. Then: sky plot + quality page, trip computer/track log, moon (cached textured sphere) and mountains (layered cached silhouettes): beauty first, his special requests.
+>>> SECONDARY (David): a second SD card from the Mio's pouch has ANOTHER launcher with streamlined functions: ask him for its files/screens to study what to learn (not now).
+>>> NEXT SESSION = (1) get the CURRENT repo files, run verify, (2) the two GPS fixes, (3) review items of v24d (v2 loader speed), (4) Atelier cleanup using the DEAD CODE labels (sections 9 and 24), (5) GPS sections.
+>>> v24d (6 Dec 2026 ~19:00 UTC): v2 loader reviewed (REVIEW_v2_loader_6Dec.txt); Themes-screen name bug fixed (themescreen.png). NEXT = apply the review recommendations 1-3 with a compiler/build
+>>> at hand (scratch DIB, sequence slices, drop try_decmp_dll), Atelier cleanup, version banner; merge the v24 checkpoint features (live jewel recolour, battery bar) if still wanted.
+>>> v24c (6 Dec 2026 ~19:00 UTC, David >90% of the limit, short analysis mode): Updates.zip analysed, see ANALYSIS_6Dec_Updates.txt. NEXT SESSION = (1) get c7img_v2.h (it is on his GitHub) and
+>>> compile-check the new C710auto.c (stubcheck + function list), (2) review the v2 theme loader against THEME_FILE_SPEC_v2 and the Base Theme files, (3) remove the dead Atelier code,
+>>> (4) add a version banner + section index to C710auto.c, (5) ask for tmc_probe.txt / tmc_raw.bin for the TMC diagnosis, (6) TCP-over-USB probe for Display/Mirror/WebTab.
+>>> v24b (6 Dec 2026 ~07:20 UTC, David at >90% of the limit; resets 1:50 PM his time): DECISIONS recorded in THEME_FILE_SPEC_v2.txt: layers (screen, plate, icon, live text),
+>>> names wallpaper.png / screensaver.png confirmed, image-sequence animation (12 fps, 48-72 frames, PC converter to .c7a for long ones), weather = 28 Open-Meteo WMO codes
+>>> with group fallbacks (launcher draws only 9 kinds today), OLD THEMES KEPT. NEXT SESSION = P1 (L): the file theme loader (spec v2) + atelier cleanup in one careful pass;
+>>> start by asking for his last OK on the spec (he may add weather groups). Do NOT start P1 in a small session. Also needed first: the bench/LED/GAPI probe lines (P3, S).
+>>> v24 CHECKPOINT (6 Dec 2026, ~08:00 UTC). David changed the plan: "ONLY the theme feature; everything else is work in progress" (New_Plan.zip + New_plan.txt).
+>>> NEW PLAN 6 Dec = THEME FILE SYSTEM v2 (spec draft: THEME_FILE_SPEC_DRAFT.txt, waiting for his 4 answers): the launcher reads the theme's PICTURES directly from
+>>> \Storage Card\Themes\<name>\ (homescreen, tilescreen1, tilescreen2, themescreen, wallpaper = Photo frame, screensaver = Clock function; png preferred, gif jpg jpeg bmp),
+>>> tile icons 80x62 PNG named by function, weather 56/24 PNG, status jewel PNG/GIF, press frames or live overlay, animated GIF, tile names on/off, sounds kept,
+>>> LEDs. Builder no longer needed. MASTER BLUEPRINT layout is respected to the pixel (ARTWORK_CONTRACT.txt).
+>>> ASSESSMENT OF THE DLLS (honest): they are Windows CE 5 / Mobile 6 files for a Samsung SMDK2410 reference board (strings: WINCE50, smdk2410, ARMV4I), NOT from his CE 4.2
+>>> device (probe: no GAPI, DirectDraw or image decoders on it). Not needed: our own c7img.h decoders (PNG alpha/16 bit/interlace, GIF, JPEG) are tested, dependency-free and run
+>>> on CE 4.2. imgdecmp/imgdcmp2 = DecompressImageIndirect (jpeg/gif/png/bmp) with colour-key transparency only (no 8-bit alpha); imgdcmp2 carries its own libpng+zlib.
+>>> zlib.dll redundant. gx.dll = GAPI (framebuffer pointer; strings "ABOCOM MIRROR") - only useful for fast animation, needs a probe (ExtEscape GETGXINFO). nleddrvr.dll =
+>>> generic Samsung NLED driver stub, UPX packed: DO NOT LoadLibrary it (driver DLL load hung the first probe); use coredll NLedGetDeviceInfo/NLedSetDevice at run time and log.
+>>> PLAN (sizes): P1 (L) file theme loader: screens + icons + weather + status + press overlay/frames + names switch + active.txt + sounds, with the atelier cleanup in the same pass;
+>>> P2 (M) animated GIF frames (own decoder extended: all frames, disposal, delays) for wallpaper/screensaver/icons/status; P3 (S) LED + GAPI + imaging probes in the log;
+>>> P4 (S-M) launcher settings tile (names on/off). One L per fresh session. Decisions made: press feedback = live overlay by default + optional <name>_press.png/.gif.
+>>> ATELIER CLEANUP MAP (do with P1): Theme.layout field and its initialisers; page_count/tile_at layout==1 branches; CAR_* defines + car_active/car_hit/car_step; g_car;
+>>> make_background glow branch; wx_line (only atelier_footer uses it); atelier_header/card/footer, draw_atelier and its call in draw_menu; the car_* branches in the input handler
+>>> (swipe, tap); f_serif/f_serif_s and the serif block of setup_fonts_ro. Compare function lists before/after: nothing else may disappear.
+>>> v23 (4 Dec 2026, 01:24-02:10 UTC): David sent his edited MASTER BLUEPRINT (6 screens, FINAL, constant) and two AI concepts built on it. DONE (PC side + a
+>>> small launcher change, NOT BUILT / NOT TESTED): themes "Rose Gold Velvet" and "Aero Glass" for the SD card, builder v4 with the master layout (registration
+>>> against the blueprint), Themes-screen and plain-wallpaper pictures, baked-title flag, link colour. HIS RULE: the master blueprint is never modified.
+>>> NEXT SESSION = (1) ask for his photos + launcher_log.txt of v23 with the two new themes ("theme: loaded ... Themes screen yes, titles N"): check
+>>> Home text legibility on the pale quilted cards (Rose Gold Velvet text colour 4A1E2C), the live link light on the jewel, the Themes list over the painted
+>>> rows, jewel/dots/arrows per screen; (2) ITEM W weather icons (Fresh new concepts: day/night sets with transparent PNGs, 56 px and 24 px): cut the
+>>> sprites, loader, day/night; (3) ITEM S part 2 (charging shimmer); (4) VIEWER v2; (5) snow/countdown/season switch. One L item per fresh session.
+>>> v21 (3 Dec 2026, David at >90% of the limit AGAIN: small session). Decisions from David: seconds bar 50 % opaque (DONE); glowing colour-coded
+>>> Home bars "yes" (static version DONE, shimmer left); weather icons: ONE SAMPLE rendered, waiting for his verdict (weather_icon_sample.png);
+>>> layout: NO battery % in the top bar, landscape ONLY, NO tools for now (the 6 free slots stay empty). Blueprint FINAL + ARTWORK_CONTRACT.txt.
+>>> STANDING RULE (David, 3 Dec): never propose redundant options (check that something is not already shown elsewhere before suggesting it).
+>>> He designs the theme artwork himself now: his boards must follow ARTWORK_CONTRACT.txt; build them with tools\c710_theme_build.py.
+>>> NEXT SESSION = (1) ask for photo + log of v21 (bars: colours right? seconds bar 50 % enough?), (2) ITEM S part 2 (charging shimmer),
+>>> (3) if he approved the sample: ITEM W (full weather set + loader), (4) ITEM P test, (5) VIEWER v2, then snow/countdown/season switch.
+>>> v20 (3 Dec 2026, late; David at >90% of his 5-hour limit, so this session was kept small): David TESTED v19 ("V19 screen and log results"):
+>>> link light, PC-link text, round ring, themes all work. His note: the dot's glow touches "Home" and the tile-screen clock -> v20 starts the text
+>>> at x 28 (TB_TX). v20 also makes the seconds bar 75 % opaque (SB_OPACITY 192). NOT BUILT, NOT TESTED (no ARM compiler here).
+>>> He also asked (see ITEM S, W, L, P below): colour-coded glowing Home bars, better weather icons, a layout analysis + sketch (DONE:
+>>> LAYOUT_BLUEPRINT.png), and promised to design more theme artwork himself. He sent a photo of the real device (pristine, working).
+>>> NEXT SESSION = (1) ask for his photo/log of v20 (text clear of the dot? bar see-through enough?), (2) ITEM S (stat bars, one small window),
+>>> (3) ask his decisions for ITEM L, (4) ITEM W weather sprites, (5) ITEM P (bar fps with the PC helper running), then VIEWER v2.
+>>> v14 (2 Dec 2026): ITEM 2 (4x3 tiles) DONE, full day name in the top bar seen on the device ("looks perfect").
+>>> v19 (3 Dec 2026, later): David tested v18: "fully working as intended, looking as beautiful as ever" (layout fixed, 4-edge bar smooth).
+>>> His two suggestions (Suggestion.png) are DONE in v19, NOT BUILT, NOT TESTED ON THE DEVICE: (1) top bar - tile screens: time left + full
+>>> Romanian date right ("Mio C710" removed), Home: PC-link text with a USB glyph instead of the duplicate date, the header DOT = link light
+>>> (mint, breathing, same spot in all themes: centre ~12.8/14.5); the device learns about the PC from a heartbeat file \\Temp\\c710pc.txt
+>>> (written by the NEW c710_sync.py every ~2 s, also any PC picture / mirror request / info push counts; linked = sign within 20 s);
+>>> (2) seconds bar has ROUND corners (pixel-list renderer sb_build / sb_paint / sb_seg_box, outer radius SB_RO 22, quarter = diagonal to diagonal).
+>>> NEXT SESSION = (1) ask for photos of Home, a tile screen, the Clock screen (corners!) with c710_sync.py running AND with it closed, and
+>>> launcher_log.txt ("link:" lines, "bench:", "clock: seconds bar ... frames/s ... ms per frame"); (2) if the dot never turns green: check
+>>> that \\Temp\\c710pc.txt appears (heartbeat) and read the "link:" lines; if "Power, no PC" shows with the PC helper open the heartbeat is not
+>>> arriving; (3) then VIEWER v2 (png / jpeg / gif) as planned. IDEAS for the Home top bar to offer David (he asked me to brainstorm):
+>>> battery bolt while charging, "synced 2 min ago" (age of the last PC push), weather-feed age, SD-card icon when a card is missing,
+>>> Bluetooth state, a tiny season marker (snowflake in the Christmas themes), countdown "X zile pana la Craciun".
+>>> v18 (3 Dec 2026, 00:10-~01:00 UTC): David's photos showed a HUGE PROBLEM in v17: top bar cut off, everything shifted up. My bug: the v17 seconds-bar code
+>>> had "#define BAR_H 4" which silently replaced the top-bar height BAR_H 30. FIXED (bar constants are now SB_*), and tools\stubcheck.py now fails on
+>>> duplicate #defines and on wrong layout constants. Same version: seconds bar round all 4 edges clockwise (15 s per edge, from the top left corner),
+>>> dirty-rectangle repaint at 30 frames/s, new time base, self-slowing fallback. NOT built (no ARM compiler in the session) and NOT tested on the
+>>> device. NEXT SESSION = (1) ask for photos of Home, a tile screen, Themes list and Clock (layout back to v16?), (2) read launcher_log.txt for
+>>> "bench:", "clock: seconds bar F frames/s ... X.Y ms per frame, S skipped" and "clock: whole screen drawn in N ms", (3) if the ring runs smooth
+>>> (F near 30, X small, S zero) keep it; if S is high, find out what takes the focus; (4) then the big item: VIEWER v2 (png / jpeg / gif).
+>>> PERFORMANCE POLICY from David (3 Dec): "middle ground between performance and quality" for ALL future work - see HARD-WON RULES.
+>>> v17 (2 Dec 22:57 UTC = 3 Dec 00:57 Romania): David tested v16 on the device: ALL SIX THEMES LOAD, sounds work ("magical"), wallpaper on the
+>>> Clock screen shows, pressed-tile overlay loved. v17 = smooth seconds bar along the bottom edge (own 15 ms timer, strip repaint only,
+>>> anti-aliased end), bench numbers in the log, notification sound on sync, Themes list names no longer cut. NEXT SESSION = read the new
+>>> log lines "bench:" and "clock: seconds bar ran at N frames/s", then the big item: VIEWER v2 (png / jpeg / gif), see ROADMAP below.
+>>> (older) v16 (2 Dec, evening): David tested v15 (Festive): NO SOUND (my converter bug: files were silent + the launcher had no playback) and
+>>> the wallpaper panel was never used (my gap). v16 fixes both, uses his CLEANED boards as they are (builder v3, no inpainting), shows
+>>> all six themes in his order in a paged Themes list. NEXT SESSION = read his photos + launcher_log.txt ("theme:" and "sound:" lines)
+>>> and fix what the device shows. Then: Midnight out once Golden is confirmed; the other boards; notification sound; season switch.
+>>> (older, kept for history) v15 (2 Dec, later): ITEM C window C1 = DONE, NOT YET TESTED ON THE DEVICE: C710auto.c loads file themes (Festive Christmas is
+>>> the first), builder tools/c710_theme_build.py v2. David builds C710auto.c on GitHub, copies the folder Themes to \Storage Card\
+>>> and picks the 5th row in the Themes tile. NEXT SESSION = read his photo + launcher_log.txt ("theme:" lines), fix what the
+>>> device shows (see C1 CHECKLIST in ITEM C), then window C2 (all tiles/Home in the Christmas style) or C3 (motion) as he prefers.
+>>> NEW HEADLINE (David, 2 Dec): a CHRISTMAS / WINTER THEME - see ITEM C below, with the window plan and what he must prepare.
+>>> (OLD, window C1 is done in v15) NEXT SESSION = window C1: extract his newest zip (his copy wins), diff against C710_progress_v14.zip, read
+>>> launcher_log.txt, ask how c710_start.bat worked (ITEM 1c), ask for the wallpapers/icon references/sounds, then build
+>>> the theme engine + first Christmas look. Do NOT work on mirror speed (ITEM 1b) or other themes before Christmas.
+>>> Still open from ITEM 1: does a double tap on a .bmp open C710view.exe? (ask him)
+
+0. HOW MUCH FITS IN ONE SESSION  (estimated from the history of this project)
+   - The free tier stops us roughly every 5 hours. One window has held about 40-50 tool calls in total,
+     which is 3-4 "Continue" cycles (a reply is cut off after about 12-15 tool calls).
+   - What one window has really delivered: either (a) one headline feature with tests, or (b) a design canvas,
+     or (c) three or four small fixes. Never all of them.
+   - PLAN AHEAD (v20): windows needed for the promised items: S stat bars 1 (~25 calls) | W weather sprites 1-1.5 | L tools page + battery chip 1 |
+     P bar fps 0.5 | VIEWER v2 (png/jpeg/gif, decoders in C or PC-side conversion) 2 | snow + countdown + season switch 1 | mirror speed 0.5 |
+     time-of-day themes 1 | bitmap fonts 1 | Windows 7 look 1.5.  Total about 11-12 windows. When David says he is above 90%: no big edits, only
+     fixes, documents, memory and the zip (that is what v20 was).
+   - BUDGET RULE:  ~10 calls reading and diffing  ->  ~25 calls building and testing  ->  ~8 calls for
+     CHANGELOG + PROMISES + this file + zip. Do not start a new big item when about a quarter is left.
+   - Each session must end with ONE actionable result for the device, the rest written here.
+
+1. START-OF-SESSION CHECKLIST  (do not skip - this prevents losing progress)
+   a. Extract the newest zip David sent. HIS COPY IS THE SOURCE OF TRUTH. He fixes build errors himself
+      (example: he repaired C710view.c). Diff his files against my last delivery and keep his changes.
+   b. Never write over a file he did not send. If something looks broken, diff it against the last good one
+      and repair only that, as was done in v13.
+   c. Read his launcher_log.txt from the device: lines start with power:, keys:, viewer:, mirror:, battery:,
+      time:, font:, sync:, pc:. They tell what really happens on the device.
+   d. Pick the ONE result for this session from section 5.
+   e. Before every delivery run:  cd tools ; python3 stubcheck.py ../C710auto.c   (must say 0 errors)
+      and compare the function lists of the old and new file (nothing may disappear).
+
+2. HARD-WON RULES  (every one of these cost a build or a crash)
+   - The syntax checker cannot see the real import library. New Windows calls can fail to LINK
+     (CreateFont and SetStretchBltMode were missing) or link to NULL (the "weak" symbols for
+     GetSystemPowerStatusEx and GetAsyncKeyState). Use the run-time pattern that already works in the file:
+     LoadLibrary(L"coredll.dll") + GetProcAddress(lib, (void *)L"Name"). See get_pwr(), get_key_fn(), coredll_fn().
+   - MACRO NAMES (v17 disaster): NEVER #define a name that already exists in the file. New feature = new prefix (SB_ for the seconds bar).
+     BAR_H (top bar, 30) was redefined as 4 and shifted the whole screen. The checker now catches it - but read its output, not only the count.
+   - PERFORMANCE (device numbers, v17 log): full-screen BitBlt to the display = ~25 ms (40 a second at 100% CPU!); a 5 KB strip with per-pixel maths
+     = ~6 ms. So: (1) never repaint more than the DIRTY rectangle of something that moves, (2) UI animation at most 30 frames/s (a 15 ms timer
+     starved the rest and froze the Clock), (3) every animation needs a log line with its real frame rate and cost per frame, and a fallback that
+     slows it down by itself, (4) the 1-minute / 1-second work (blurs, text) must not coincide with animation frames, (5) 64-bit maths avoided on the ARM.
+     Display and mirroring may use the fastest path; everything else: quality where it is static, economy where it moves.
+   - ARM920T: NEVER store or load a 32-bit value through a cast pointer at an address that is not a multiple of 4
+     (headers of files!). Use byte-wise helpers (put_le32, rd32).
+   - DrawText on this CE draws NOTHING if the rect is shorter than the font line (13 px font = ~16 px). Use tall rects + DT_TOP.
+   - wsprintf: do not use %%. Build the % sign with lstrcat. %d %u %lu %s are fine. Toast text is 48 chars max.
+   - Hex escapes in wide strings swallow following hex letters: write L"ab" U_T L"at", use the U_ macros.
+   - A static function must be declared before use (log_line) or defined earlier.
+   - GDI is not anti-aliased; the device has only Tahoma and Courier New (no serif). Pretty type = bitmap fonts.
+   - Writing to the SD card is slow (0.2 MB/s) - no log line per tick, cap the log (done, 64 KB).
+   - Windows CE "\\" paths: in C source write "\\Storage Card\\x".
+
+3. DEVICE FACTS
+   - Mitac Mio DigiWalker C710, Windows CE .NET 4.20 build 1088, ARM920T (Samsung S3C2440) ~400 MHz,
+     ~50 MB RAM usable (61 MB total), 320x240 landscape, 16 bit colour. USB + Bluetooth (BlueSoleil).
+   - Storage: SD card (\Storage Card, ~2 GB) and internal flash (\My Flash Disk, ~1.9 GB, nearly empty).
+     TCPMP is in \My Flash Disk\Storage Card\TCPMP. \Windows is ROM. "\" is a small RAM store (\Temp lives there).
+   - Boot: device.exe, gwes.exe, explorer.exe, then Mio's ST.exe, which runs \Storage Card\C710auto.exe and hides
+     the taskbar. The two-button boot trick (soft reset, hold the two middle right-side buttons) gives the desktop.
+   - Battery: driver reports only 100/75/50/25 percent. Clock: lost at power off, reset to 2003-03-21.
+   - Programs (\Storage Card\Important programs or \My Flash Disk\Important programs, flat, with their DLLs/INI):
+     PocketArtist.exe (Paint), Solitaire2.exe, PrintScreen.exe (photographs the screen 3 s after start, saves a
+     .bmp in \Temp), ITaskMgr.exe, PictureViewer.exe (Mio's own, not associated with .bmp).
+   - GitHub: github.com/MissCurlyBlonde/Mitac-Mio-DigiWalker-C710-Launcher . build.yml builds every .c in the
+     repository root into an .exe of the same name and adds the icon from NAME.rc. Toolchain: CeGCC from
+     brain-hackers/cegcc-build (arm-mingw32ce-gcc), flags -O2 -static-libgcc.
+   - PC side: Windows 11, Python, Windows Mobile Device Center (rapi.dll). Scripts talk to the device by
+     writing small files into \Temp over RAPI. Protocol: c710info.txt (PC->device time+weather, device deletes it),
+     c710want.txt (device->PC "fresh weather"), c710cap.req / c710screen.bmp (mirror), frame files (PC screen).
+   - Launcher layout: C710auto.c ~4800 lines. Timers: ID_TICK 1 s, ID_POLL, ID_KEY, ID_SLIDE, ID_REPEAT, ID_MIRROR.
+     Tiles: build_tiles(); actions: do_tile(); Home page: draw_widgets(); themes: g_themes[] with a layout field;
+     the Rose gold carousel code (atelier_*) is still in the file but switched off (layout 0).
+
+4. SESSION LOG
+   v21     3 Dec (David >90% again): seconds bar 50%; static colour-coded glow bars on Home; weather icon sample; layout blueprint FINAL +
+           ARTWORK_CONTRACT.txt; memory and to-do updated. Not built, not tested.
+   v20     3 Dec (David at >90% of the limit): v19 tested OK; text clear of the link light (x 28), seconds bar 75% opaque, LAYOUT_BLUEPRINT.png,
+           plan for stat bars / weather sprites / layout / bar fps. Small session by design. Not built, not tested.
+   v8-v11  PC clock + weather, Romanian dates, programs, tap-to-refresh, viewer, icons, build names.
+   v12     Suspend/Restart tiles, key and %% audit fixes.
+   v13     Mirror repaired (3 bugs), WinMain restored, handover written.
+   2 Dec   v14b: photos from David: taps OK, icons OK, names invisible -> label box too short for DrawText on CE (rule: boxes must be >= font line height). Fixed, untested.
+   2 Dec   v14 (later): full day name seen on the device; c710_start.bat added; Christmas theme becomes the headline.
+   2 Dec   v14: 4x3 tiles per screen + @tiles switch + compact icons (own area-average filter, no new Windows call).
+           TESTED OK on the device. Label box had to be 20 px tall (CE draws nothing in a box shorter than the font). Full day name in top bar. Checker 0 errors; shrink filter unit-tested on the PC; 208 functions kept (+2).
+   3 Dec   v19: top bar redesign (time left / full date right on tile screens, PC link on Home, dot = breathing link light), seconds bar with round
+           corners (pixel list, integer maths), heartbeat in c710_sync.py. Checker 0 errors, bar_test ALL PASSED (239 incremental==full checks),
+           266 functions (v18 251; sb_apply/sb_rect/sb_span replaced). NOT built, NOT tested on the device.
+   3 Dec   v18: HUGE PROBLEM fixed (BAR_H redefined, v17 bug), seconds bar round the 4 edges, 8x fewer pixels per frame and 30 instead of 66 frames/s,
+           new smooth time base, log lines for the real cost, checker hardened (duplicate defines, layout constants), tools\bar_test.py. Checker 0 errors,
+           PC tests passed, 229 functions of v17 kept (6 old bar functions replaced by 13 new). NOT built, NOT tested on the device.
+   2 Dec   v17 (22:57 UTC): smooth bottom seconds bar, bench logging, notification sound on sync (weather answer, clock set), theme-name fix.
+           Checker 0 errors, bar renderer PC-tested on the real wallpaper, 233 functions kept (+8). NOT tested on the device.
+           Answered David's questions: animation, theme feature status, viewer formats, GitHub (see below).
+   2 Dec   v16: sounds fixed + played by the launcher, wallpaper on the Clock screen, cleaned boards used as-is (builder v3), six themes
+           built in David's order, paged Themes list, chrome=baked / homeicons flags. Checker 0 errors, PC parse test OK, 226 functions kept (+7).
+           NOT tested on the device.
+   2 Dec   v15: window C1 part B: file-theme engine in C710auto.c (ft_load, ft_tile, ft_blend ...), 5th theme row, @filetheme=,
+           builder colours fixed. Checker 0 errors, PC test with the real Festive files OK, 213 functions kept (+13). NOT tested on the device.
+   2 Dec   v14c: window C1 part A (PC only, launcher untouched): theme builder runs on all 9 boards, Home card smear fixed,
+           4 MP3 sounds converted to WAV, self-check, themes.txt, overview.png. Checker not needed (no .c change).
+   2 Dec   v13 TESTED ON THE DEVICE by David: Suspend, Restart, battery (75% Charging), keys, mirror (1.4 fps), time and
+           weather all work. Notes only this session (about 10% of the window was left); no code change.
+
+5. TO-DO LIST, IN ORDER.  One headline item per session.
+   ITEM 1  VERIFY v13 ON THE DEVICE  -  DONE except one check: does a double tap on a .bmp in the file manager open
+           C710view.exe? (log says the association was written). If not: the command may need no quotes,
+           try  \Storage Card\C710view.exe %1  in register_bmp().  The old text below is kept for reference.
+     Ask for: launcher_log.txt + a photo of the last tile screen + the PC window of c710_mirror.py.
+     Expect log lines: "keys: GetAsyncKeyState found", "viewer: .bmp files now open in C710view.exe",
+     "battery: power call found", and after a tap on Suspend "power: SetSystemPowerState returned N".
+     - Suspend does nothing? Look at the number. 0 = it worked. Non-zero or "not in this Windows CE" = the
+       fallback signalled EVENT_POWER_OFF. If still nothing: try keybd_event(0xDF) through GetProcAddress, or
+       find how MainShell/ST.exe suspends (strings of ST.exe are in an earlier upload).
+     - Restart does nothing? KernelIoControl(0x0101003C) may be refused by this OEM: log says so.
+     - .bmp double-tap still asks "open with"? The association is written at start; check the log line; the
+       command may need no quotes: try  \Storage Card\C710view.exe %1  .
+     - Mirror empty? c710_mirror.py must sit next to c710_display.py; WMDC must say Connected.
+     Done when: each of the four works or has a logged reason and a fix.
+   ITEM C  CHRISTMAS / WINTER THEME  <-- HEADLINE FROM NOW ON (David, 2 Dec 2026: "focus only on creating an amazingly
+          beautiful Christmas theme ... festive and joyful ... encapsulates the Christmas festive spirit and joy".
+          He can provide reference images for icons and wallpapers, and sounds (jingle bells) for notifications/button presses.)
+          Christmas is 25 Dec: the theme should be on his device by ~20 Dec. ITEM 1b (mirror speed) and ITEM 3+ wait.
+     WHAT IT IS: a theme folder \Storage Card\Themes\Christmas\ made on the PC (tools/c710_theme_build.py, Pillow, 4x
+     supersampling) = wallpaper(s), tile plates normal+pressed, header, 16 skeuomorphic icons (ornament, gift, bell, candy
+     cane, wreath, star, snow globe ... one per tile), Home widget cards, a bitmap font if a festive one has Romanian
+     letters, plus snow / twinkle sprites and WAV sounds. The launcher gets a generic "file theme" loader (this is the
+     ITEM 3 engine, built once, reused by every later theme). Keep: 4x3 grid, all tiles, Romanian text, Suspend/Restart.
+     Extras to offer: "X zile pana la Craciun" countdown on Home, automatic switch on 1 Dec - 6 Jan (and back), snow that
+     pauses when the screen is off, a warm greeting on 24-26 Dec.
+     RESOURCES (estimated from how much one window has delivered so far; honest error: +-1 window)
+       Window | Headline result                                                        | Tool calls | Needs from David first
+       -------+--------------------------------------------------------------------------+------------+-------------------------
+        C1    | Engine + first look on the device: theme loader in C710auto.c, builder  |   ~45      | wallpapers (see below),
+              | script, wallpaper, tile plates, header, palette. Screenshot to approve.  |            | palette choice
+        C2    | All 16 tile icons + Home page cards + top bar in the Christmas style     |   ~45      | icon references, approval of C1
+        C3    | Motion: snowfall, twinkling lights, device speed test, pause on screen   |   ~40      | photo + log from C2
+              | off, battery check                                                       |            |
+        C4    | Sounds (tap, page turn, notification, jingle on start), countdown,       |   ~40      | the sound files
+              | automatic season switch, theme chooser entry                             |            |
+        C5    | Polish and buffer: fixes from his photos, font, @theme switch, docs      |   ~40      | his photos/log
+       TOTAL  | about 5 windows = ~210 tool calls = ~5 x 5 h of Claude time; between windows he sends photos + log.
+              | If he uses two windows a day: about 3 days. Realistic finish 10-14 Dec, safe limit 20 Dec.
+              | Every window still ends with ONE working result for the device + CHANGELOG/PROMISES/this file + zip.
+     DEVICE BUDGET (checked against the facts in section 3 - plenty of room):
+       RAM: ~36 MB free. Assets ~1 MB (wallpaper 150 KB, plates ~20 KB, 16 icons ~60 KB, font atlas ~100 KB,
+            snow frames ~10 KB) loaded once, sounds streamed from the card.      SD: ~3-5 MB. Load time <0.5 s (SD reads 8 MB/s).
+       CPU (400 MHz, BitBlt ~15 MB/s): a full 320x240 redraw ~10-15 ms. Snow = ~30 flakes, 8-10 fps, dirty rectangles only
+            -> a few % CPU. Rule: animation must pause when the screen is off or another app is in front (battery!).
+       Sound: PlaySound/sndPlaySound looked up at run time with the coredll_fn pattern (new call -> may not link!), WAV
+            22.05 kHz mono 16-bit, taps <= 1 s, jingle <= 6 s. Must be tested next to Mio's own audio (volume, mute).
+     WHAT DAVID SHOULD PREPARE (ask for it at the start of C1; nothing is blocked if some is missing, I draw it myself):
+       - 3-6 wallpaper images, 4:3 landscape, at least 640x480 (they are cut to 320x240); snowy village, tree, lights, bokeh.
+       - 5-10 icon references or a style he likes (ornaments? gingerbread? paper cut? gold on red?). Mixed is fine.
+       - sounds as WAV or MP3: 1 short tap/click, 1 page turn, 1 notification, 1 jingle (<= 6 s). Free to use (his own or
+         royalty-free) - I cannot use copyrighted songs. I add a pc-side converter to the right WAV format if needed.
+       - decisions: palette (deep red + pine green + gold + snow white is the default proposal), snow yes/no, countdown yes/no.
+     RISKS: (1) new Windows calls (sound, maybe transparency) can fail to link: use the run-time pattern, log every step;
+       (2) animation on an old CPU: measure with the log (frames per second line); (3) festive fonts rarely have a-breve,
+       s/t-cedilla: check every glyph before using a font, else draw Romanian letters from Tahoma;
+       (4) my work cannot be tested here: each window needs his device photo + launcher_log.txt before the next.
+     STATUS (2 Dec, v14c):  C1 PART A = DONE (PC side).  David has given 9 boards + 4 sounds in Theme_Concepts.zip.
+       Output per theme: home_bg/menu1_bg/menu2_bg .c7i (320x240), t00..t17 .c7t (80x62 + alpha), theme.txt, preview.png.
+       Shared: Sounds\tap/page/note/jingle .wav, themes.txt, overview.png.  Size ~1.4 MB per theme + 0.39 MB sounds.
+       Formats are written at the top of the script ("C7I1" / "C7T1", RGB555 little-endian, tile alpha plane after the colours).
+       C1 PART B  = DONE in v15 (written below as it was planned; the C1 CHECKLIST after it is the next session's start):
+         1. In C710auto.c add ft_load_c7i() and ft_load_c7t() (read with byte-wise helpers rd16/rd32: RULE no 32-bit loads at odd
+            addresses), parse theme.txt (name=, bgtop, bgbot, text, dim, accent, dark, track, date, edge, ctop0-7/cbot0-7,
+            season=, snd_*=), and blit: backgrounds with BitBlt, tiles alpha-blended (RGB555 + alpha byte, own loop, no new
+            Windows call). Draw the LIVE text on top (tile names, date, clock) as today. Home cards: draw the live widgets on the
+            plain cards of home_bg.
+         2. Theme folder on the card: \Storage Card\Themes\<name>\ ; Sounds in \Storage Card\Themes\Sounds\ ; the list is
+            Themes\themes.txt. Add the first look as a "file theme" entry in g_themes[]; keep every old theme.
+         3. Log every step (theme: ...) so the log tells what happened. Test with the stub checker + a PC decode of one tile.
+         4. David chooses ONE first board from overview.png (ask first; Festive Christmas is the default proposal because
+            it is the most joyful and its Home cards come out clean).
+       Parked in the builder (small, do when there is room): Wintery Christmas Home cards (dark blotch), speck on Festive's
+         middle Home card, Wintery "Files" tile looks washed out, preview shows English tile names (the device draws Romanian).
+       Decisions still open (ask David): snow yes/no, countdown "X zile pana la Craciun" yes/no, sounds on at start yes/no.
+       Sounds: PlaySound/sndPlaySound is a NEW Windows call: use the coredll_fn pattern and log the result (window C4).
+       DECISIONS MADE IN v16 (tell David if he disagrees):
+         - Wallpaper panel = background of the Clock screen and of the empty photo frame (the launcher already had a clock_bg.bmp slot).
+         - Home cards: BEST is NO icons and NO bars in the board's Home cards: the launcher then draws live icons (battery level,
+           charging bolt) in the theme's text colour. If a board keeps an icon, list it in the board's .txt (homeicons=) and the launcher
+           skips its own: then the icon is a fixed picture (percent and bar stay live). Boards with baked icons: Festive (1,2,3),
+           Tech (3), Girly Luxe (2,3), Sophisticated (3). Girly Luxe also has a baked bar track in two cards that will clash with the
+           live bar: ask David to remove it, or the launcher must skip stat_bar there (new flag).
+         - Sounds: each theme folder has its own WAVs. Christmas themes use his four Christmas sounds; other themes are silent until he
+           gives them their own sounds (folder named like the board). Golden Dark Elegance: asked David (suggest a soft chime set).
+         - Themes are saved by folder name, list order = Themes\themes.txt = builder ORDER.
+       C1 CHECKLIST (what to look for in David's photo and launcher_log.txt after he tries v16; v15 items still apply):
+         - log: "sound: PlaySoundW found" and a theme line "wallpaper yes, header in picture, sounds yes". If "PlaySoundW NOT found": use
+           sndPlaySoundW or waveOutWrite instead. If found but silent: check the speaker/volume and that the WAV plays in TCPMP.
+         - Clock screen shows the wallpaper under the big clock; time text readable on every wallpaper.
+         - No double dot / arrows / page dots; page dots show the right page on Home, tile screen 1, tile screen 2.
+         - Home: icons only once; Girly Luxe bar clash; Tech/Sophisticated memory card.
+         - Light themes (Magic Christmas, Girly Luxe): white labels with dark shadow may be weak on pale plates: consider a dark text= in
+           the board's .txt and a light shadow in shadowed() for file themes.
+       STILL TO DO for themes: Midnight out after Golden is confirmed; boards not yet built (Elegant, Luxe, Wintery Christmas, Cohesive
+         Interface, Modern Interface, Wonderland - the last three have a different layout/size: check find_panels); notification sound
+         trigger (time synced? weather updated? alarm?); automatic season switch (C4); snow and countdown (C3).
+
+         - log lines "theme: loaded Festive Christmas (18 of 18 tile pictures)"; "theme: cannot use ..." = file missing or wrong
+           folder name; "theme: tile picture ... bad" = copy error. The Themes list must show 5 rows + Back without overlap.
+         - Tile screens: tile pictures sit exactly on their slots (4 px margin), names readable, pressed tile lighter, snow caps
+           and shadow look right, no black/white halo (alpha edges). Bottom edge of some plates looked blotchy in the PC test (label
+           area painted out): if ugly, improve make_tile() in the builder (fill the label area from the plate colour, not inpaint).
+         - Home: plain cards with the live clock/weather/battery/SD/memory drawn on top; text colours readable on red/green cards.
+         - Top bar: dot + title + date over the header art, readable; page dots and chevrons visible on both tile screens.
+         - Speed: tap and page swipe feel as before (blend of 12 tiles per redraw ~ 60k pixels; if slow, bake the tiles into the page
+           backgrounds at load time).  Memory: 3 backgrounds + 18 tiles ~ 0.75 MB.
+         - Only the Festive folder was given; the other 8 boards work by copying their folders and @filetheme=Name.
+       Known limits of v15: file themes need the 4x3 grid; tile pictures are matched by tile NAME (an English name that is changed
+         in build_tiles() needs the same change in ft_find); sounds are on the card but not played yet (C4).
+  =============================== DAVID'S RULES (2 Dec 2026) ===============================
+  QUALITY FIRST: push the hardware, always choose quality over speed and size, even if it strains the device. Only the Display
+  (PC screen) and Mirroring options need the fastest speed. So: no "it is a small screen" shortcuts, no 8-bit palettes, no low-quality
+  scaling; use 16-bit blends, anti-aliasing, full-resolution art. Never mention file sizes as a reason to cut quality.
+  SESSIONS: the word "Continue" starts a session. At the start: write the time (UTC and Romania = UTC+2) in the session log and tell
+  David what will be built. Write the CHANGELOG / TODO / memory entry for the work BEFORE the big build and again at the end.
+  Always ship ONE zip + a short table of what to do with each file.
+  RESOURCE PLANNING (estimates: the quota meter is not visible to Claude): small item S ~5% of a session (a fix, one screen tweak),
+  medium M ~15% (the seconds bar, sound hooks, a new flag), large L ~45-60% (a decoder family, an animation engine, a new layout).
+  A session fits: L + M + docs/packaging (15%), or 3 x M + docs, or 6 x S. Do not start an L unless the session is fresh; if a session
+  is cut off, the last delivered zip plus this file are the truth.
+
+  =============================== ROADMAP (set 2 Dec 2026, in David's order of wishes) ===============================
+  R1 (L) VIEWER v2: C710view opens .png, .jpg/.jpeg and .gif as well as .bmp. The device has no image decoders (probe), so the
+        decoders are our own C code: PNG (inflate + all filters, 8/16 bit, palette, alpha, Adam7), GIF (LZW, first frame, then
+        frames as slideshow/animation), JPEG baseline (Huffman + IDCT, YCbCr, any subsampling, EXIF orientation). Big photos are
+        shrunk WHILE decoding with an area-average (best quality, little memory; the device has about 49 MB). Progressive JPEG later
+        (needs all coefficients in memory; first a fallback: decode its DC image = 1/8 size). Test on the PC against Pillow with
+        real files, bit-exact where the format allows. The launcher registers the new extensions like .bmp.
+  R2 (L) ANIMATION engine (C3). Choices, with what David must provide:
+        a) Animated wallpaper (Clock screen, Home): a frame sequence converted by the builder into one file wall.c7a
+           ("C7A1", w, h, frames, fps, RGB555 frames, later delta-coded). 150 KB per frame: 12 fps x 8 s = 14 MB. Input: an animated
+           GIF, an MP4/AVI or a folder of PNGs. Real fps limit = the bench numbers in launcher_log.txt (v17).
+        b) Procedural overlays on any wallpaper, no big files: falling snow (alpha sprites, 3 depths, wind), twinkling lights,
+           drifting bokeh, gold dust. Best quality for the least data; each theme picks its effect in theme.txt.
+        c) Tile effects: soft glow pulse on icons, a shimmer sweep when the page changes, a press ripple.
+        d) Page transitions: slide / cross-fade between screens with true 16-bit blending.
+        Video as a background is NOT possible inside the launcher (no codec); TCPMP can play video only in its own window.
+  R3 (M+M) More themes: Elegant, Luxe, Wintery Christmas (same layout, quick), then Cohesive Interface, Modern Interface, Wonderland
+        (other layout: check first). Midnight removed once Golden Dark Elegance is confirmed. Light-plate label contrast; Girly Luxe bars.
+  R4 (M) Automatic season switch (season= in theme.txt is already written) + countdown "X zile pana la Craciun" + snow switch.
+  R5 (S) GitHub: Claude cannot push (no connector, no network): David uploads the files of the zip on github.com (Add file > Upload
+        files, drag the unzipped files, Commit), then the Actions build runs. Claude Code on David's PC could push for him.
+
+  ITEM S  COLOUR-CODED GLOWING STAT BARS ON HOME  (David, 3 Dec; static colour + glow DONE in v21; LEFT: the charging shimmer, ~15 tool calls)
+     What he wants: bars under battery / SD card / memory with the glow and bright tip of the seconds bar, colour from RED (empty battery, full
+     card, full memory) through AMBER to GREEN (full battery, roomy card, free memory), the same treatment on all three so they look cohesive.
+     Battery: moves (a soft shimmer gliding left to right) while charging, static on battery. The driver gives only 100/75/50/25, so blend the colour
+     smoothly between steps and keep the bar length honest (also ITEM 9: estimate between steps, shown with ~). Memory hardly changes (13-15 of 49 MB):
+     colour on used/total, nothing fake that moves. How: reuse sb_mix and the tip/glow maths on a 74x5 strip; repaint only the three strips;
+     shimmer at ~10 frames/s ONLY while charging and only on the Home screen (middle ground: performance policy). Measure with a log line.
+     Check first: stat_bar() in draw_widgets (bar y = card top + 57, x + 12, width colw - 24 = 74); the bar is drawn on top of the theme picture, so
+     keep a dark track behind it (themes with icons in the picture: the bar area must stay calm). PC test like bar_test.py (colour ramp + shimmer).
+  ITEM W  BETTER WEATHER ICONS  (David, 3 Dec; SAMPLE rendered in v21 (partly cloudy, day): tools\\c710_weather_icon_preview.py; awaiting his verdict; then ~35 tool calls, 1-1.5 windows)
+     Honest answer: the device cannot draw photorealism with GDI, but it can SHOW PICTURES. Plan: icons made on the PC as small sprites (RGB555 + alpha,
+     the same .c7t format as the tiles, sizes about 56 px for the big card and 24 px for small places), loaded once, blitted with the existing tile
+     blitter (cheap). Conditions to cover (from c710_sync.py's weather codes): clear day/night, moon phases (already computed?), partly cloudy
+     day/night, cloudy, overcast, fog, drizzle, rain, heavy rain, thunderstorm, snow, sleet, wind. Style: glossy layered 3D (soft gradients, specular
+     highlight, soft shadow, snow caps in the Christmas themes). Two ways: (a) David (graphic designer) paints/chooses a set (best quality) and I
+     wire it in, or (b) I render a set with Pillow at 4x supersampling and he approves from a PC preview before it goes on the device. Optionally a
+     tiny animation later (rain drops, drifting cloud) at <= 10 frames/s, only on Home. Theme tie-in: each theme may carry its own icon set.
+  ITEM L  LAYOUT REVIEW AND THE ARTWORK CONTRACT  -- DONE in v21 (David decided: no battery % in the top bar, landscape only, no tools yet)
+     The geometry is FROZEN as the artwork contract (ARTWORK_CONTRACT.txt + LAYOUT_BLUEPRINT.png): top bar 30, footer 22, gap 6, tiles 72x54 (art 80x62),
+     Home cards 98x85. Keep-free zones: link light (x 6-23, y 7-22), label band (lowest 16 px of a tile), outer 4 px of the Clock wallpaper.
+     Open small idea (NOT a proposal until David asks): the footer arrows' touch area could be bigger than their picture. Page 3 keeps 6 EMPTY slots.
+     Remember: do not offer things that are already shown elsewhere.
+  ITEM P  SECONDS BAR SLOWS WHEN THE PC HELPER RUNS  (found in the log of 3 Dec)
+     First run: 28-29 frames/s. Second run, PC helper active: 7-12 frames/s although the cost per frame is the same 0.6-1.2 ms. So the frames are not
+     slow to draw, the TIMER gets starved: probable causes: repllog.exe being started by the sync step, RAPI writes into \Temp, the heartbeat poll, a
+     running mirror. Ask David to look at the Clock screen with (a) helper closed, (b) sync only, (c) sync + mirror, and send the log. Possible fix:
+     pause the link poll while the Clock screen is open, lower thread priority of the helper-facing code, or let the bar adapt (it already slows
+     itself at 8 ms per frame; it does not react to a late timer, only to slow drawing).
+  ITEM 1c  ONE PC WINDOW FOR EVERYTHING (optional, small, ask when there is room)
+     Today (v14): c710_start.bat opens each helper in its own window. Two PC programs each opening a RAPI session at
+     the same time is normally fine with Windows Mobile Device Center, but it has not been tried: ask David how the
+     first try went. If the second one says it cannot connect, build c710_hub.py: ONE process, one RAPI connection,
+     threads for sync + mirror (+ display), one window with Start/Stop buttons.
+     Note: mirror and display both move big pictures over the same USB link (~210 KB/s) so together they are slower; sync is tiny.
+  ITEM 1b MIRROR SPEED (optional, small; PARKED until after the Christmas theme).  Today: 1.4 fps at 153 KB per picture over RAPI (~210 KB/s).
+     Ideas in order of effort: (1) PC side c710_mirror.py: fewer RAPI calls per frame (skip the delete of the
+     image, poll exists() less often); (2) launcher: capture to 8-bit palette (76 KB) or send half the rows and
+     alternate; (3) delta: keep the previous screen, write only the changed rectangle (c710_display.py already
+     has dirty_rect code for the other direction). Test with a stopwatch; target 3+ fps.
+   ITEM 2  4x3 TILES PER SCREEN  (David said yes)  -- DONE in v14, TESTED OK on the device
+     Design as built: g_cols/g_rows/g_per (run-time), tile 72x54, icon box 44 -> 30 px (shrink555 + draw_icon_small),
+     label f_small at rc.top+39, glass radius 8. Home page widgets still use the COLS/ROWS constants (3x2).
+     Old notes kept for reference:
+     Where to look first: the constants COLS / ROWS / PER_PAGE near the top, tile_rect(), tile_at(), draw_menu(),
+     draw_footer(), the glass tile cache (build_glass_base / glass_blit / glass_reset) and draw_icon().
+     COLS/ROWS are constants used by tile_rect(), tile_at(), draw_menu(), draw_footer(), PER_PAGE, the glass tile
+     cache. Tile becomes ~74x52. Icons are fixed 40 px: add a compact tile = small icon (24 px, draw to a
+     DIB and StretchBlt with the run-time SetStretchBltMode lookup, or hand-drawn simple glyphs) + label under it.
+     Keep the favourites on screen 1. Keep a launcher.txt switch  @tiles=3x2 / 4x3  so he can choose.
+     Done when: all 16 tiles fit on 2 screens, text is readable, taps hit the right tile.
+   ITEM 3  FIRST FAITHFUL THEME (its engine is built inside ITEM C window C1; then reuse it)  (Rose gold, from the look-book PNG in his zip)
+     Build tools/c710_theme_build.py on the PC (Pillow, 4x supersampling): renders menu background, tile plate
+     (normal + pressed), header, icons as 16-bit BMPs into \Storage Card\Themes\RoseGold\ . The launcher loads them
+     with load_bg_file()-style code and blits them (BitBlt is cheap: 377 MIPS, 15 MB/s RAM). Many tiles per screen,
+     NO carousel. He approves from a device screenshot before the next theme.
+   ITEM 4  Per-tile skeuomorphic icons rendered with the theme (all tiles incl. Paint/Solitaire/Screenshot/Tasks/Power).
+   ITEM 5  Midnight (stars twinkle/drift, glowing moon, animated background): a few small sprites, dirty-rect redraw,
+           pause when the screen is off; Soiree (emerald + champagne gold watch dial); Porcelain; Aero; Velvet.
+   ITEM 6  Bitmap fonts per theme (open fonts with Romanian letters; glyph atlas BMP + width table), draw with a
+           small blitter; fixes the Tahoma-only limit.
+   ITEM 7  Theme by time of day (sunrise/sunset already arrive? NO: add sunrise/sunset to c710_sync.py and the
+           info file), crossfade of two cached frames, manual pin.
+   ITEM 8  Real Windows 7 look: system colours (SetSysColors at start + registry; look in his Registry_backup.rbk /
+           regis.rbk for HKCU\ControlPanel\Appearance and HKLM\Software\Microsoft\Color), wallpaper, optional
+           Aero-style taskbar of our own. Be honest: ROM window frames and the system font cannot change.
+   ITEM 9  Battery estimate between the 25% steps from the "battery: A -> B percent after N min" log lines
+           (session-only unless the clock is trusted); show with a ~ sign.
+   IDEAS (not promises - offer one when there is room): flashlight tile (white screen), stopwatch/timer,
+     night-stand clock that keeps the screen on, battery history graph, folder shortcuts, PC clipboard/note
+     sender, device as a PC touch pad, tile to empty \Temp screenshots, "send this photo to the PC".
+
+6. END-OF-SESSION CHECKLIST
+   [ ] CHANGELOG.txt has the new version with ADDED / FIXED / CHANGED / REMOVED and "nothing lost" proof
+   [ ] PROMISES.txt statuses updated   [ ] this file: session log + next item + any new rule
+   [ ] zip with every changed file given to David   [ ] memory notes updated

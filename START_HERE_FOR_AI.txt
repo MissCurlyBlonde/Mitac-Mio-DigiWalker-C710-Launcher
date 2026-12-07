@@ -1,0 +1,16 @@
+START HERE - for any AI (or person) who is going to work on the Mio C710 launcher project              7 Dec 2026
+The device: Mio DigiWalker C710, Windows CE .NET 4.2, ARM, 320x240 touch, plain GDI, no FPU. David (graphic designer) cannot compile or code:
+he builds on GitHub (Actions), tests on the device, and makes the artwork. The project is large and was built over many sessions: DO NOT BREAK IT.
+READ, in this order:
+  1  C710auto.c  top banner + table of contents (the launcher; 36 numbered SECTIONs)   2  PROJECT_MAP.txt (every function by section, every file/folder touched)
+  3  TODO_HANDOVER.txt (what is open, what was decided)   4  CHANGELOG.txt (what changed when)   5  PROMISES.txt   6  ARTWORK_CONTRACT.txt, THEME_FILE_SPEC_v2.txt (themes: FINAL layout)
+BEFORE you change anything:   python tools/c710_verify.py   (must say "everything is in order")   and   python tools/c710_verify.py --snapshot
+WHEN you change something:
+  - Work inside the matching SECTION; keep ASCII; never delete a working function; never reorder the "PURE BEGIN/END" blocks.
+  - Run python tools/c710_verify.py again. A LOST function = you broke something. Fix it before you hand over.
+  - Update CHANGELOG.txt (version, what, why), TODO_HANDOVER.txt, PROMISES.txt. Tell David in plain words what to do with each file.
+  - Anything you could not compile or test: SAY SO. Do not claim it works.
+KNOWN TRAPS: LoadLibrary of a DRIVER dll (nleddrvr etc.) hangs the device - use coredll functions at run time; CE 5 DLLs may not load on CE 4.2;
+  no floating point hardware (avoid per-pixel sin/cos/sqrt in drawing loops, use tables and integers); 32-bit values at odd addresses crash ARM
+  (read byte by byte); the stub checker in tools/ is NOT a compiler: the real build is on GitHub.
+Claude is responsible for the integrity of the project (David's instruction, 7 Dec 2026): if you are another AI and see a problem, report it to David.

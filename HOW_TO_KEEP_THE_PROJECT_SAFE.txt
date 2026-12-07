@@ -1,0 +1,19 @@
+HOW TO KEEP THE PROJECT SAFE  (for David, in plain words)                                   7 Dec 2026
+You do not need to code. Three double-clicks protect the whole project.
+
+1  BEFORE you put anything new on GitHub or on the device:  double-click  check_project.bat
+   It reads the C files and says either  "everything is in order"  or lists the problems, for example
+       !! FUNCTIONS LOST since the baseline: kill_apps       <- somebody (a person or an AI) deleted a working function
+       !! brackets not balanced                              <- a broken edit: the build would fail
+       !! include "x.h" is missing                           <- a needed file was not uploaded
+   If it lists problems: do NOT upload. Send me (or any AI) the output and the last good zip.
+2  BEFORE a risky change (or when another AI is going to edit):  double-click  snapshot_project.bat
+   It copies every project file to the folder  _backups\<date-time>  . Nothing is ever overwritten.
+3  After you tested a version on the device and it works, tell me "this version works": I mark it KNOWN GOOD in the CHANGELOG,
+   and run  python tools\c710_verify.py --update-baseline  so that the function list of this good version becomes the reference.
+   (Needs Python on your PC, which you already have for the builder and the PC helper scripts.)
+
+KEEP EVERY ZIP I GIVE YOU in one folder (Archive). Each zip is a complete picture of the project at that moment: if anything goes
+wrong, the previous zip is the way back. GitHub also keeps every upload: "History" on a file shows older versions.
+IF AN AI OR A HUMAN BREAKS SOMETHING:  send me  (1) the current file,  (2) the output of check_project.bat,  (3) the last zip that worked.
+I compare, name what is lost or broken, restore it, and tell you what happened.

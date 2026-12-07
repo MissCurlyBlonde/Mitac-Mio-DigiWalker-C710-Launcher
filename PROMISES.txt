@@ -1,0 +1,73 @@
+  [v23] Two new themes from the concepts (Rose Gold Velvet, Aero Glass) + master-layout builder: DONE, WAITING FOR THE DEVICE TEST. Still open: weather icons (ITEM W), viewer v2, snow/countdown/season, charging shimmer.
+PROMISES AND STATUS  (kept up to date every session - nothing gets forgotten)
+=========================================================================
+
+DONE
+  [v25] Structure + safety tools delivered. Claude promises: run c710_verify on every file received, name what is lost/broken, restore it, keep backups/zips, update CHANGELOG/TODO/PROMISES every time. Open: GPS fixes, Atelier cleanup, v2 loader speed.
+  [v24d] v2 theme loader reviewed, Themes-screen bug fixed (themescreen.png). Promised: review items 1-6 (speed, sequences, Atelier cleanup, banner).
+  [v24c] Analysis of Updates.zip delivered (launcher, TMC, WebTab, SDHC). Promised next: compile review of the new launcher, Atelier cleanup, version banner, TMC diagnosis from his logs.
+  [v24b] Theme file system v2: spec v2 written with his decisions (layers, sequences, 28 weather codes, old themes kept). WAITING for his last OK; P1 loader next session.
+  [v24] NEW PLAN 6 Dec: theme file system v2 (draft spec delivered, waiting for approval). Checkpoint delivered: viewer v2 (png/jpg/gif), live status jewel + battery bar, no live arrows/dots. Atelier cleanup promised with P1. LED/GAPI/imaging probes promised (P3).
+  [v22] Blueprint Sketch theme for the AI paint-over: DONE (PC side). WAITING: David installs it and screenshots the screens; Concepts folder (weather icons, 11 theme concepts) still to be analysed.
+  [v21] Seconds bar 50 % opaque (as asked) - WAITING FOR THE DEVICE TEST
+  [v21] Colour-coded glowing bars on Home (battery / SD / memory, red -> green with glow) - static version; WAITING FOR THE DEVICE TEST
+  [v21] LAYOUT_BLUEPRINT.png FINAL + ARTWORK_CONTRACT.txt (exact numbers) - David can start the artwork
+  [v21] One sample weather icon rendered for approval (weather_icon_sample.png)
+  [v20] Text next to the link-light moved 4 px (no more touching "Home" / the clock) - WAITING FOR THE DEVICE TEST
+  [v20] Seconds bar 75 % opaque (replaced by 50 % in v21)
+  [v20] LAYOUT_BLUEPRINT.png: the base layout with measurements, for your artwork
+  [v19] Top bar: "Mio C710" removed, time left + full Romanian date right on the tile screens; Home shows the PC link instead of the doubled date - TESTED OK on the device (3 Dec 2026)
+  [v19] The dot in the top bar = PC link light (mint green, breathing; every theme) - needs the new c710_sync.py running on the PC - TESTED OK on the device (3 Dec 2026)
+  [v19] Seconds bar with ROUND corners (15 s per side, diagonal to diagonal) - TESTED OK on the device (3 Dec 2026)
+  [v18] David tested v18 on the device (3 Dec 2026): "fully working as intended, looking as beautiful as ever" (layout fix and 4-edge bar OK)
+  [v18] HUGE PROBLEM fixed: top bar cut off / screen shifted (v17 bug: BAR_H redefined 30 -> 4). Checker now catches this kind of bug - WAITING FOR THE DEVICE TEST
+  [v18] Seconds bar round all 4 edges (clockwise, 15 s per edge, from the top left corner), much lighter on the CPU - WAITING FOR THE DEVICE TEST
+  [v17] Notification sound on sync, theme-name fix - WAITING FOR THE DEVICE TEST (the v17 bottom bar was replaced by the v18 ring)
+  [v15/v16] File themes in the launcher; v16: sounds fixed and played, wallpaper on the Clock screen, six themes from David's cleaned
+       boards (Festive, Golden Dark Elegance, Magic, Tech, Girly Luxe, Sophisticated) - WAITING FOR THE DEVICE TEST
+  [v14] 4x3 tiles, full day name in the top bar - TESTED OK on the device (2 Dec 2026)
+  [v14] c710_start.bat - starts sync + mirror/display together (needs a first try on your PC)
+  [v8]  Clock and date corrected from the PC; remembers the last time after a power-off
+  [v8]  Weather from the PC: icon, temperature, "se simte", conditions
+  [v8]  Dates in Romanian, e.g. "Joi 26 Noiembrie 2026"
+  [v10] Many tiles per screen (the 3x2 grid of your Layout.bmp); no more one-card-per-swipe
+  [v10] Battery reading works (25% steps are what the Mio driver reports)
+  [v11] Paint, Solitaire, Screenshot and Tasks tiles; favourites on the first screen
+  [v11] Tap-to-refresh on the Home cards
+  [v11] Picture viewer that opens .bmp files by default (needs on-device test of the association)
+  [v11] Launcher and viewer icons; GitHub builds under the right names (no renaming)
+  [v9]  CHANGELOG.txt kept; every version checked so no function is lost
+  [v12] Suspend and Restart tiles on the system screen - TESTED OK on the device (2 Dec 2026)
+  [v13] Screen mirror to the PC (c710_mirror.py) - your idea; repaired, TESTED OK (1.4 fps)
+
+STILL TO DO (promised, in this order - details and instructions in TODO_HANDOVER.txt)
+  PERFORMANCE POLICY (David, 3 Dec 2026): find the MIDDLE GROUND between speed and quality for every future feature - the Clock stuttered
+     when the bar was pushed to the limit. Rule: anything that moves repaints only its dirty rectangle, at most 30 frames a second, with a
+     self-slowing fallback and a log line that shows the real cost. Display / mirroring keep the fastest path.
+  A. (David, 3 Dec: "yes, do them") the MOVING part of the Home bars: a shimmer gliding along the battery bar while the device is charging, still
+     on battery; the colour-coded glow bars themselves are in v21. Small window, see TODO ITEM S.
+  B. (David, 3 Dec: "render one for me") BETTER WEATHER ICONS: one sample is rendered (v21). If David likes the style: the full set (sun, moon,
+     partly cloudy day/night, cloud, fog, drizzle, rain, thunderstorm, snow, sleet, wind) + the loader in the launcher. See TODO ITEM W.
+  C. DONE (v21) layout analysis, blueprint FINAL, artwork contract. Decided by David: no battery % in the top bar, landscape only, no tools for now.
+  D. Investigate why the seconds bar falls to 7-12 frames/s while the PC helper is running (log of 3 Dec); the newest log (v19 build) shows
+     28-29 frames/s again with the helper closed - ITEM P still needs a test with the helper open.
+  0. CHRISTMAS / WINTER THEME (your request, 2 Dec 2026) - IN PROGRESS: pictures, sounds, wallpaper and six themes are in v16 (untested);
+     still to come: motion (snow), countdown, automatic season switch, Midnight replaced by Golden Dark Elegance after your test, the other boards. Festive, joyful, beautiful; your wallpapers, icons and sounds
+     (jingle bells etc.). It is now the headline for the next sessions, ahead of everything below. Plan and the
+     resources it needs: TODO_HANDOVER.txt, section "CHRISTMAS THEME".
+  0b. (small, optional) one PC window for sync + mirror + display - c710_start.bat is the first step.
+  1. (nearly done) Only left from the v13 test: confirm that double-tapping a .bmp opens C710view.exe.
+  2. DONE. [v14] 4x3 tiles per screen - TESTED OK on the device (2 Dec 2026); @tiles=3x2 brings the old grid back.
+  3. The look-book themes, faithfully: Porcelain, Aero, Rose gold (Atelier look, but many tiles per screen),
+     Velvet Blush, Soiree, Midnight. Art made on the PC from the approved designs, one theme at a time,
+     each approved on a screenshot before the next.
+  4. Skeuomorphic theme-matching icons for every tile (incl. Paint, Solitaire, Screenshot, Tasks).
+  5. Midnight: twinkling and drifting stars, glowing moon, animated background.
+  6. Soiree: the new evening theme (emerald + champagne gold watch dial).
+  7. A different typeface per theme (pre-rendered, because the device only has Tahoma and Courier New).
+  8. Theme by time of day (from sunrise/sunset) with a soft crossfade; manual pin.
+  9. A real Windows 7 look for the whole device: system colour scheme, wallpaper, Aero-style taskbar.
+     (Limits, said honestly: window frames and the system font are fixed in the ROM.)
+ 10. Battery finer than 25%: an estimate learned from the discharge log.
+ 11. Always: return every file I change, list what changed, prove nothing was lost, update the changelog,
+     the promises and TODO_HANDOVER.txt before the session ends.
