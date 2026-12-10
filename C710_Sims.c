@@ -236,6 +236,47 @@ static void DrawBar(HDC hdc, int x, int y, int w, int h, int val, const wchar_t*
     DrawText(hdc, label, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
+static POINT IsoToScreen(int wx, int wy, int wz) {
+    POINT pt;
+    pt.x = 108 + ((wx - wy) * 14) / 10;
+    pt.y = 78 + ((wx + wy) * 7) / 10 - (wz * 12) / 10;
+    return pt;
+}
+
+static COLORREF ShadeColor(COLORREF col, int pct) {
+    int r = Clamp((GetRValue(col) * pct) / 100, 0, 255);
+    int g = Clamp((GetGValue(col) * pct) / 100, 0, 255);
+    int b = Clamp((GetBValue(col) * pct) / 100, 0, 255);
+    return RGB(r, g, b);
+}
+
+static void DrawIsoQuad(HDC hdc, POINT p0, POINT p1, POINT p2, POINT p3, COLORREF fill, COLORREF edge) {
+    POINT pts[4] = { p0, p1, p2, p3 };
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, edge);
+    HBRUSH oldBr = (HBRUSH)SelectObject(hdc, br);
+    HPEN oldPen = (HPEN)SelectObject(hdc, pen);
+    Polygon(hdc, pts, 4);
+    SelectObject(hdc, oldBr);
+    SelectObject(hdc, oldPen);
+    DeleteObject(br);
+    DeleteObject(pen);
+}
+
+static void DrawIsoBox(HDC hdc, int x, int y, int z, int dx, int dy, int dz, COLORREF baseCol) {
+    POINT t0 = IsoToScreen(x, y, z + dz);
+    POINT t1 = IsoToScreen(x + dx, y, z + dz);
+    POINT t2 = IsoToScreen(x + dx, y + dy, z + dz);
+    POINT t3 = IsoToScreen(x, y + dy, z + dz);
+    POINT b1 = IsoToScreen(x + dx, y, z);
+    POINT b2 = IsoToScreen(x + dx, y + dy, z);
+    POINT b3 = IsoToScreen(x, y + dy, z);
+    COLORREF edge = ShadeColor(baseCol, 45);
+    DrawIsoQuad(hdc, t3, t2, b2, b3, ShadeColor(baseCol, 78), edge); // Front-left face
+    DrawIsoQuad(hdc, t2, t1, b1, b2, ShadeColor(baseCol, 62), edge); // Front-right face
+    DrawIsoQuad(hdc, t0, t1, t2, t3, ShadeColor(baseCol, 108), edge); // Top lit face
+}
+
 static void DrawButton(HDC hdc, int x, int y, int w, int h, COLORREF bgCol, const wchar_t* text) {
     RECT r = { x, y, x + w, y + h };
     HBRUSH br = CreateSolidBrush(bgCol);
