@@ -668,12 +668,12 @@ static void DrawCasPreview(HDC hdc) {
     // Torso Outfit, Pants/Underwear & Shoes
     HBRUSH tb = CreateSolidBrush(topC); RECT tr = { 75 - bw / 2, 74, 75 + bw / 2, 124 }; FillRect(hdc, &tr, tb); DeleteObject(tb);
     int pantBottom = (p->fit == FIT_SLEEP) ? 142 : 178;
-    HBRUSH botBr = CreateSolidBrush(botC);
+    HBRUSH sbh = CreateSolidBrush(botC);
     RECT pl = { 61, 124, 73, pantBottom }; RECT pr2 = { 77, 124, 89, pantBottom };
     FillRect(hdc, &pl, bb); FillRect(hdc, &pr2, bb); DeleteObject(bb);
     HBRUSH shb = CreateSolidBrush(shoeC);
     RECT sl = { 59, 180, 73, 188 }; RECT sr = { 77, 180, 91, 188 };
-    FillRect(hdc, &sl, shb); FillRect(hdc, &sr, shb); DeleteObject(botBR);
+    FillRect(hdc, &sl, shb); FillRect(hdc, &sr, shb); DeleteObject(shb);
 }
 // === END BLOCK 22 OF 34 ===
 
