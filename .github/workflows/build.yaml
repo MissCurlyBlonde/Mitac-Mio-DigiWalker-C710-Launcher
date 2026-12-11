@@ -47,6 +47,7 @@ jobs:
           sudo rm -rf /opt/cegcc
           sudo mv "$ROOT" /opt/cegcc
           sudo chmod -R a+rx /opt/cegcc
+          echo "/opt/cegcc/bin" >> $GITHUB_PATH
 
       - name: Compile C710_Gemini_Sims.exe and root C targets for ARM920T (ARMv4T)
         run: |
@@ -79,15 +80,10 @@ jobs:
           test "$compiled" -eq 1
           test -s out/C710_Gemini_Sims.exe
 
-      - name: Package SD Card deployment bundle
-        run: |
-          set -e
-          mkdir -p out/sd_bundle
-          cp out/*.exe out/sd_bundle/
-          if [ -d "assets" ]; then
-            mkdir -p out/sd_bundle/assets
-            cp -r assets/* out/sd_bundle/assets/ || true
-          fi
+      - name: Compile ARM targets
+  run: |
+    export PATH=/opt/cegcc/bin:$PATH
+    arm-mingw32ce-gcc -std=c99 -O2 -march=armv4t -mtune=arm920t -DUNICODE -D_UNICODE -I. -Wall -Wextra -static-libgcc -o out/C710_Gemini_Sims.exe C710_Gemini_Sims.c C710_Gemini_Sims.res
 
       - name: Upload compiled Windows CE binaries
         uses: actions/upload-artifact@v4
@@ -95,4 +91,3 @@ jobs:
           name: mio-c710-wince-arm-builds
           path: out/
           if-no-files-found: error
-```[cite: 12, 13]
