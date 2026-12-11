@@ -42,9 +42,11 @@ jobs:
           sudo rm -rf /opt/cegcc
           sudo mv "$ROOT" /opt/cegcc
           sudo chmod -R a+rx /opt/cegcc
+          echo "/opt/cegcc/bin" >> $GITHUB_PATH
 
       - name: Compile C710_Gemini_Sims.exe for ARM920T (ARMv4T)
         run: |
+          export PATH=/opt/cegcc/bin:$PATH
           mkdir -p out
           for f in *.c; do
             [ -f "$f" ] || continue
@@ -67,6 +69,7 @@ jobs:
               -o "out/$n.exe" \
               "$f" \
               $res
+            arm-mingw32ce-strip "out/$n.exe" || true
           done
 
       - name: Package SD Card deployment bundle
