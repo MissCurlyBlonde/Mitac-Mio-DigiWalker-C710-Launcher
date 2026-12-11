@@ -26,12 +26,13 @@ jobs:
       - name: Generate native RGB565 sprite header (game_assets.h)
         run: python3 build_assets.py --asset-dir assets --out game_assets.h
 
-      - name: Download & install CeGCC (arm-mingw32ce) toolchain
+      - name: Install CeGCC toolchain
         run: |
-          mkdir -p /opt/cegcc
-          wget -qO /tmp/cegcc.tar.bz2 "https://github.com/MaxKellermann/cegcc-build/releases/download/v2021-10-08/mingw32ce-2021-10-08-linux-amd64.tar.bz2"
-          tar -xjf /tmp/cegcc.tar.bz2 -C /opt/cegcc --strip-components=1
-          echo "/opt/cegcc/bin" >> $GITHUB_PATH
+          set -e
+          wget -q https://github.com
+          unzip -q cegcc-x86_64-2022-10-26-225811.zip -d /tmp/cegcc_unpack
+          BIN_DIR=$(dirname "$(find /tmp/cegcc_unpack -name arm-mingw32ce-gcc -type f | head -n1)")
+          echo "$BIN_DIR" >> $GITHUB_PATH
 
       - name: Compile C710_Gemini_Sims.exe for ARM920T (ARMv4T)
         run: |
