@@ -1,0 +1,351 @@
+name: Build Mio C710 Windows CE applications
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+  PILLOW_VERSION: "11.3.0"
+  CEGCC_ARCHIVE_URL: "https://github.com/brain-hackers/cegcc-build/releases/download/2022-10-26-225811/cegcc-x86_64-2022-10-26-225811.zip"
+
+jobs:
+  build:
+    name: Generate assets and build six ARMv4T applications
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned asset-generation dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "Pillow==${PILLOW_VERSION}"
+          python - <<'PY'
+          from PIL import __version__
+          expected = "11.3.0"
+          if __version__ != expected:
+              raise SystemExit(
+                  f"Unexpected Pillow version: {__version__}; expected {expected}"
+              )
+          print(f"Pillow {__version__} is ready")
+          PY
+
+      - name: Generate and validate RGB565 sprite assets
+        shell: bash
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+
+          python build_assets.py \
+            --asset-dir assets \
+            --out game_assets.h \
+            --strict
+
+          test -s game_assets.h
+
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          header = Path("game_assets.h").read_text(encoding="utf-8")
+          prefixes = (
+              "SPR_ROOM",
+              "SPR_KITCHEN",
+              "SPR_BATH",
+              "SPR_BED",
+              "SPR_LIVING",
+              "SPR_SIM",
+              "SPR_UI",
+          )
+
+          def macro_value(name: str) -> int:
+              match = re.search(
+                  rf"^#define\s+{re.escape(name)}\s+(\d+)\s*$",
+                  header,
+                  re.MULTILINE,
+              )
+              if not match:
+                  raise SystemExit(f"Required asset macro is missing: {name}")
+              return int(match.group(1))
+
+          for prefix in prefixes:
+              width = macro_value(f"{prefix}_W")
+              height = macro_value(f"{prefix}_H")
+              set_count = macro_value(f"{prefix}_SET_COUNT")
+              per_set = macro_value(f"{prefix}_PER_SET")
+              count = macro_value(f"{prefix}_COUNT")
+
+              if width <= 0 or height <= 0 or per_set <= 0:
+                  raise SystemExit(f"Invalid dimensions or set size for {prefix}")
+              if set_count < 2:
+                  raise SystemExit(f"At least two numbered sets are required for {prefix}")
+              if count != set_count * per_set:
+                  raise SystemExit(
+                      f"Inconsistent sprite count for {prefix}: "
+                      f"{count} != {set_count} * {per_set}"
+                  )
+
+          if macro_value("SPR_ROOM_PER_SET") != 4:
+              raise SystemExit("The room atlas must currently export four room shells per set")
+          if macro_value("SPR_ROOM_COUNT") < 8:
+              raise SystemExit("The room atlas must export at least eight complete room shells")
+
+          print("Asset header validation passed")
+          for prefix in prefixes:
+              print(
+                  f"  {prefix}: "
+                  f"{macro_value(prefix + '_SET_COUNT')} sets, "
+                  f"{macro_value(prefix + '_COUNT')} sprites"
+              )
+          PY
+
+      - name: Install pinned CeGCC ARM Windows CE toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          archive="$RUNNER_TEMP/cegcc-toolchain.zip"
+          extract_dir="$RUNNER_TEMP/cegcc-toolchain"
+          mkdir -p "$extract_dir"
+
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$CEGCC_ARCHIVE_URL" \
+            --output "$archive"
+          unzip -q "$archive" -d "$extract_dir"
+
+          gcc_path="$(find "$extract_dir" \
+            \( -type f -o -type l \) \
+            -name arm-mingw32ce-gcc -print -quit)"
+
+          if [[ -z "$gcc_path" ]]; then
+            echo "ERROR: arm-mingw32ce-gcc was not found in the CeGCC archive." >&2
+            exit 1
+          fi
+
+          # This CeGCC build is configured with /opt/cegcc as its prefix.
+          # Keep the original installation location so GCC can find its specs,
+          # headers, binutils and Windows CE libraries reliably.
+          toolchain_root="$(dirname "$(dirname "$gcc_path")")"
+          sudo rm -rf /opt/cegcc
+          sudo mv "$toolchain_root" /opt/cegcc
+          sudo chmod -R a+rx /opt/cegcc
+          cegcc_bin="/opt/cegcc/bin"
+
+          for tool in \
+            arm-mingw32ce-gcc \
+            arm-mingw32ce-windres \
+            arm-mingw32ce-strip \
+            arm-mingw32ce-objdump; do
+            if [[ ! -x "$cegcc_bin/$tool" ]]; then
+              echo "ERROR: Required CeGCC tool is missing: $cegcc_bin/$tool" >&2
+              exit 1
+            fi
+          done
+
+          echo "$cegcc_bin" >> "$GITHUB_PATH"
+          echo "CEGCC_BIN=$cegcc_bin" >> "$GITHUB_ENV"
+
+          "$cegcc_bin/arm-mingw32ce-gcc" --version | sed -n '1p'
+          "$cegcc_bin/arm-mingw32ce-windres" --version | sed -n '1p'
+
+      - name: Build all six Windows CE applications
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p out/resources out/sd-card
+
+          COMMON_CFLAGS=(
+            -std=c99
+            -O2
+            -march=armv4t
+            -mtune=arm920t
+            -DUNICODE
+            -D_UNICODE
+            -I.
+            -Iinclude
+            -Isrc
+            -Wall
+            -Wextra
+            -Wno-unused-parameter
+            -static-libgcc
+          )
+
+          compile_target() {
+            local target="$1"
+            shift
+            local -a sources=("$@")
+            local -a resource_objects=()
+            local -a extra_link_flags=()
+            local source
+            local rc_file="${target}.rc"
+            local res_file="out/resources/${target}.res"
+            local output="out/${target}.exe"
+
+            if [[ ${#sources[@]} -eq 0 ]]; then
+              echo "ERROR: No source files were supplied for ${target}." >&2
+              return 1
+            fi
+
+            for source in "${sources[@]}"; do
+              if [[ ! -f "$source" ]]; then
+                echo "ERROR: Required source file is missing: $source" >&2
+                return 1
+              fi
+            done
+
+            # C710_GPS uses sqrt(), sin(), cos(), tan(), acos() and fmod().
+            # Keep libm target-specific rather than adding an unnecessary
+            # dependency to the other five applications.
+            if [[ "$target" == "C710_GPS" ]]; then
+              extra_link_flags+=(-lm)
+            fi
+
+            # Resource scripts are optional per application. If a matching
+            # .rc file exists, compile it and link the resulting COFF resource.
+            if [[ -f "$rc_file" ]]; then
+              echo "Compiling resources: ${rc_file}"
+              arm-mingw32ce-windres \
+                -I . \
+                "$rc_file" \
+                -O coff \
+                -o "$res_file"
+              test -s "$res_file"
+              resource_objects+=("$res_file")
+            else
+              echo "No ${rc_file}; building ${target} without an embedded resource."
+            fi
+
+            echo "Building ${output} from: ${sources[*]}"
+            arm-mingw32ce-gcc \
+              "${COMMON_CFLAGS[@]}" \
+              -o "$output" \
+              "${sources[@]}" \
+              "${resource_objects[@]}" \
+              "${extra_link_flags[@]}"
+
+            test -s "$output"
+            arm-mingw32ce-strip --strip-unneeded "$output"
+            test -s "$output"
+          }
+
+          # Independent applications. Keep these as explicit targets; do not
+          # replace this list with a root-level *.c loop. Each program owns its
+          # own WinMain() and produces a separate executable.
+          compile_target C710auto C710auto.c
+          compile_target C710view C710view.c
+
+          # The Sims application remains one executable. During the planned
+          # C99 modularization, these explicitly allowed modules are linked
+          # into C710_Sims.exe when present. The root C710_Sims.c remains the
+          # application entry point and is always required.
+          sims_sources=(C710_Sims.c)
+          sims_modules=(
+            src/simulation.c
+            src/rendering.c
+            src/interface.c
+            src/persistence.c
+            src/audio.c
+            src/world.c
+          )
+          for module in "${sims_modules[@]}"; do
+            if [[ -f "$module" ]]; then
+              sims_sources+=("$module")
+            fi
+          done
+          compile_target C710_Sims "${sims_sources[@]}"
+
+          # GPS requires libm; TMC and WebTab remain independent executables.
+          compile_target C710_GPS C710_GPS.c
+          compile_target C710_TMC C710_TMC.c
+          compile_target C710_WebTab C710_WebTab.c
+
+          expected_targets=(
+            C710auto
+            C710view
+            C710_Sims
+            C710_GPS
+            C710_TMC
+            C710_WebTab
+          )
+
+          for target in "${expected_targets[@]}"; do
+            exe="out/${target}.exe"
+            if [[ ! -s "$exe" ]]; then
+              echo "ERROR: Expected executable was not produced: $exe" >&2
+              exit 1
+            fi
+            echo "Verified: $exe"
+            file "$exe"
+            "$CEGCC_BIN/arm-mingw32ce-objdump" -f "$exe" | grep -qi 'architecture: arm'
+          done
+
+          # Stage a simple SD-card bundle without copying or overwriting any
+          # personal save files or device-specific settings.
+          cp out/*.exe out/sd-card/
+          cat > out/sd-card/INSTALL.txt <<'EOF'
+          MIO C710 DigiWalker - Windows CE application bundle
+
+          Copy the executable files you need to the root of the device's
+          Storage Card. Keep existing launcher settings, themes, logs and
+          personal data files. This bundle contains applications only; it
+          does not include or replace game save files.
+
+          C710auto.exe   Launcher
+          C710view.exe   BMP picture viewer
+          C710_Sims.exe  Isometric life simulator
+          C710_GPS.exe   GPS application
+          C710_TMC.exe   TMC application
+          C710_WebTab.exe Web display companion
+          EOF
+
+          (
+            cd out
+            zip -q -r C710-SD-Card-Bundle.zip sd-card
+          )
+
+          {
+            echo "Repository: ${GITHUB_REPOSITORY}"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Target: Mitac Mio C710 DigiWalker / Windows CE .NET 4.2"
+            echo "CPU: ARM920T / ARMv4T"
+            echo "Compiler: $(arm-mingw32ce-gcc --version | sed -n '1p')"
+            echo "Python: $(python --version 2>&1)"
+            echo "Pillow: $(python -c 'from PIL import __version__; print(__version__)')"
+            echo "Applications:"
+            printf '  - %s.exe\n' "${expected_targets[@]}"
+          } > out/BUILD-MANIFEST.txt
+
+      - name: Upload Windows CE executables and SD-card bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: mio-c710-wince-arm-builds
+          path: |
+            out/*.exe
+            out/BUILD-MANIFEST.txt
+            out/C710-SD-Card-Bundle.zip
+          if-no-files-found: error
+          retention-days: 14
