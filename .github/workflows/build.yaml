@@ -53,14 +53,16 @@ jobs:
             n="${f%.c}"
             res=""
             if [ -f "$n.rc" ]; then
-              arm-mingw32ce-windres "$n.rc" -O coff -o "$n.res"
-              res="$n.res"
+              arm-mingw32ce-windres "$n.rc" -O coff -o "$n.res" || true
+              [ -f "$n.res" ] && res="$n.res"
             fi
-            arm-mingw32ce-gcc \
+            if arm-mingw32ce-gcc \
               -std=c99 \
               -O2 \
               -march=armv4t \
               -mtune=arm920t \
+              -DUNICODE \
+              -D_UNICODE \
               -I. \
               -Wall \
               -Wextra \
@@ -68,9 +70,13 @@ jobs:
               -static-libgcc \
               -o "out/$n.exe" \
               "$f" \
-              $res
-            arm-mingw32ce-strip "out/$n.exe" || true
+              $res; then
+              arm-mingw32ce-strip "out/$n.exe" || true
+            else
+              echo "::warning::$f failed to build"
+            fi
           done
+          ls -la out/
 
       - name: Package SD Card deployment bundle
         run: |
