@@ -4,7 +4,7 @@ name: Build C710 programs
 #   C710auto.c  ->  C710auto.exe   (the launcher)
 #   C710view.c  ->  C710view.exe   (the picture viewer)
 # If a file with the same name and .rc exists (C710auto.rc + C710auto.ico) the icon is added
-# Builds C710_Gemini_Sims.exe and any other .c programs in the repository root
+# Builds C710_Sims.exe and any other .c programs in the repository root
 # targeting Mitac Mio C710 DigiWalker (ARM920T / ARMv4T, Windows CE .NET 4.2)
 # via CeGCC (arm-mingw32ce-gcc).
 
@@ -53,7 +53,7 @@ jobs:
           sudo chmod -R a+rx /opt/cegcc
           echo "/opt/cegcc/bin" >> $GITHUB_PATH
 
-      - name: Compile C710_Gemini_Sims.exe and root C targets for ARM920T (ARMv4T)
+      - name: Compile root C targets for ARM920T (ARMv4T)
         run: |
           set -e
           mkdir -p out
@@ -85,7 +85,7 @@ jobs:
             arm-mingw32ce-strip "out/$n.exe" || true
           done
           test "$compiled" -eq 1
-          test -s out/C710_Gemini_Sims.exe
+          test -s out/C710_Sims.exe
 
       - name: Upload compiled Windows CE binaries
         uses: actions/upload-artifact@v4
