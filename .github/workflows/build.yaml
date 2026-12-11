@@ -1,0 +1,76 @@
+name: Build Mio C710 Windows CE Apps
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11 & Pillow
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow for sprite atlas generation
+        run: python3 -m pip install --upgrade pip pillow
+
+      - name: Generate native RGB565 sprite header (game_assets.h)
+        run: python3 build_assets.py --asset-dir assets --out game_assets.h
+
+      - name: Download & install CeGCC (arm-mingw32ce) toolchain
+        run: |
+          mkdir -p /opt/cegcc
+          wget -qO /tmp/cegcc.tar.bz2 "https://github.com/MaxKellermann/cegcc-build/releases/download/v2021-10-08/mingw32ce-2021-10-08-linux-amd64.tar.bz2"
+          tar -xjf /tmp/cegcc.tar.bz2 -C /opt/cegcc --strip-components=1
+          echo "/opt/cegcc/bin" >> $GITHUB_PATH
+
+      - name: Compile C710_Gemini_Sims.exe for ARM920T (ARMv4T)
+        run: |
+          mkdir -p out
+          for f in *.c; do
+            [ -f "$f" ] || continue
+            n="${f%.c}"
+            res=""
+            if [ -f "$n.rc" ]; then
+              arm-mingw32ce-windres "$n.rc" -O coff -o "$n.res"
+              res="$n.res"
+            fi
+            arm-mingw32ce-gcc \
+              -std=c99 \
+              -O2 \
+              -march=armv4t \
+              -mtune=arm920t \
+              -I. \
+              -Wall \
+              -Wextra \
+              -Wno-unused-parameter \
+              -static-libgcc \
+              -o "out/$n.exe" \
+              "$f" \
+              $res
+          done
+
+      - name: Package SD Card deployment bundle
+        run: |
+          mkdir -p out/sd_bundle
+          cp out/*.exe out/sd_bundle/
+          if [ -d "assets" ]; then
+            mkdir -p out/sd_bundle/assets
+            cp -r assets/* out/sd_bundle/assets/ || true
+          fi
+
+      - name: Upload compiled Windows CE binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: mio-c710-wince-arm-builds
+          path: out/
+          if-no-files-found: error
