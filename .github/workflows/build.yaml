@@ -37,7 +37,7 @@ jobs:
           python3 build_assets.py --asset-dir assets --out game_assets.h
           test -s game_assets.h
           grep -q "SPR_SIM_DATA" game_assets.h
-          grep -q "SPR_FLOOR_DATA" game_assets.h
+          grep -q "SPR_ROOM_DATA" game_assets.h
 
       - name: Install CeGCC toolchain
         run: |
@@ -86,11 +86,6 @@ jobs:
           done
           test "$compiled" -eq 1
           test -s out/C710_Gemini_Sims.exe
-
-      - name: Compile ARM targets
-        run: |
-          export PATH=/opt/cegcc/bin:$PATH
-          arm-mingw32ce-gcc -std=c99 -O2 -march=armv4t -mtune=arm920t -DUNICODE -D_UNICODE -I. -Wall -Wextra -static-libgcc -o out/C710_Gemini_Sims.exe C710_Gemini_Sims.c C710_Gemini_Sims.res
 
       - name: Upload compiled Windows CE binaries
         uses: actions/upload-artifact@v4
