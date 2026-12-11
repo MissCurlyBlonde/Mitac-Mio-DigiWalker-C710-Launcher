@@ -1,5 +1,9 @@
 name: Build C710 programs
 
+# Builds every .c file in the repository root into an .exe with the same name:
+#   C710auto.c  ->  C710auto.exe   (the launcher)
+#   C710view.c  ->  C710view.exe   (the picture viewer)
+# If a file with the same name and .rc exists (C710auto.rc + C710auto.ico) the icon is added
 # Builds C710_Gemini_Sims.exe and any other .c programs in the repository root
 # targeting Mitac Mio C710 DigiWalker (ARM920T / ARMv4T, Windows CE .NET 4.2)
 # via CeGCC (arm-mingw32ce-gcc).
