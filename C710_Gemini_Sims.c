@@ -982,8 +982,8 @@ static void StepSimulation(void) {
         if ((g_tick % 24) == 0) {
             if (s->task == TASK_NONE) {
                 int phase = ((g_tick / 24) + i) & 3;
-                int ox = (phase == 1) ? (10 << FIX16_SHIFT) : ((phase == 3) ? (-10 << FIX16_SHIFT) : 0);
-                int oy = (phase == 2) ? (6 << FIX16_SHIFT) : ((phase == 0) ? (-4 << FIX16_SHIFT) : 0);
+                int ox = (phase == 1) ? (10 << FIX16_SHIFT) : ((phase == 3) ? -(10 << FIX16_SHIFT) : 0);
+                int oy = (phase == 2) ? (6 << FIX16_SHIFT) : ((phase == 0) ? -(4 << FIX16_SHIFT) : 0);
                 int baseX = (94 + i * 42) << FIX16_SHIFT;
                 int baseY = (128 + (i & 1) * 14) << FIX16_SHIFT;
                 s->targetX16 = ClampInt(baseX + ox, 54 << FIX16_SHIFT, 266 << FIX16_SHIFT);
@@ -1737,7 +1737,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLin
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInstance;
-    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
     wc.lpszClassName = clsName;
 
     if (!RegisterClassW(&wc)) {
