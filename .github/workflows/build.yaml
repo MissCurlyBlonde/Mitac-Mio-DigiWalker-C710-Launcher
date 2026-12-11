@@ -72,6 +72,8 @@ jobs:
               -O2 \
               -march=armv4t \
               -mtune=arm920t \
+              -DUNICODE \
+              -D_UNICODE \
               -I. \
               -Wall \
               -Wextra \
@@ -80,6 +82,7 @@ jobs:
               -o "out/$n.exe" \
               "$f" \
               $res
+            arm-mingw32ce-strip "out/$n.exe" || true
           done
           test "$compiled" -eq 1
           test -s out/C710_Gemini_Sims.exe
