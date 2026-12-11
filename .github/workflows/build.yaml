@@ -55,7 +55,7 @@ jobs:
             fi
             echo "Building $f -> out/$n.exe"
             # one program failing must not throw away the ones that built fine
-            if arm-mingw32ce-gcc -std=c99 -O2 -march=armv4t -mtune=arm920t -mwindows -I. -Wall -Wextra -Wno-unused-parameter -static-libgcc -o "out/$n.exe" "$f" $res; then
+            if arm-mingw32ce-gcc -std=c99 -O2 -march=armv4t -mtune=arm920t -I. -Wall -Wextra -Wno-unused-parameter -static-libgcc -o "out/$n.exe" "$f" $res; then
               arm-mingw32ce-strip "out/$n.exe" || true
             else
               echo "::error::$f failed to build"
