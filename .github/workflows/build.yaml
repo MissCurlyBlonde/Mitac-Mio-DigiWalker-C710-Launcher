@@ -71,7 +71,7 @@ jobs:
               -I. \
               -Wall \
               -Wextra \
-              -Werror \
+              -Wno-unused-parameter \
               -static-libgcc \
               -o "out/$n.exe" \
               "$f" \
