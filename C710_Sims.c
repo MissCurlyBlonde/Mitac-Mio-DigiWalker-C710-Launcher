@@ -1,5 +1,5 @@
 /*
- * C710_Gemini_Sims.c
+ * C710_Sims.c
  * Mitac Mio C710 DigiWalker (320x240 RGB565, ARM920T / ARMv4T, Windows CE .NET 4.2)
  * Scalable Multi-Set Isometric Life Simulator
  *
@@ -923,10 +923,10 @@ static void SaveGame(int silent) {
     }
     st.checksum = ComputeSaveChecksum(&st);
 
-    if (SaveGameToPath(L"\\Storage Card\\C710_Gemini_Sims.sav", &st)) {
+    if (SaveGameToPath(L"\\Storage Card\\C710_Sims.sav", &st)) {
         if (!silent) ShowToast("SAVED TO SD!");
-    } else if (SaveGameToPath(L"\\My Documents\\C710_Gemini_Sims.sav", &st) ||
-               SaveGameToPath(L"C710_Gemini_Sims.sav", &st)) {
+    } else if (SaveGameToPath(L"\\My Documents\\C710_Sims.sav", &st) ||
+               SaveGameToPath(L"C710_Sims.sav", &st)) {
         if (!silent) ShowToast("SAVED LOCAL!");
     } else {
         if (!silent) ShowToast("SAVE FAILED");
@@ -935,9 +935,9 @@ static void SaveGame(int silent) {
 
 static void LoadGame(void) {
     SaveState st;
-    if (LoadGameFromPath(L"\\Storage Card\\C710_Gemini_Sims.sav", &st) ||
-        LoadGameFromPath(L"\\My Documents\\C710_Gemini_Sims.sav", &st) ||
-        LoadGameFromPath(L"C710_Gemini_Sims.sav", &st)) {
+    if (LoadGameFromPath(L"\\Storage Card\\C710_Sims.sav", &st) ||
+        LoadGameFromPath(L"\\My Documents\\C710_Sims.sav", &st) ||
+        LoadGameFromPath(L"C710_Sims.sav", &st)) {
         SanitizeLoadedState(&st);
         ShowToast("LOADED SAVE!");
     }
@@ -1942,7 +1942,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLin
     (void)hPrevInstance;
     (void)lpCmdLine;
 
-    const wchar_t *clsName = L"C710GeminiSimsClass";
+    const wchar_t *clsName = L"C710SimsClass";
     WNDCLASSW wc;
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = WndProc;
@@ -1955,7 +1955,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLin
     }
 
     HWND hwnd = CreateWindowExW(
-        0, clsName, L"C710 Gemini Sims",
+        0, clsName, L"C710 Sims",
         WS_POPUP | WS_VISIBLE,
         0, 0, SCREEN_W, SCREEN_H,
         NULL, NULL, hInstance, NULL
