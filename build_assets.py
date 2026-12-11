@@ -5,8 +5,9 @@ for Mio C710 DigiWalker (320x240 RGB565, 0xF81F chroma transparency).
 
 Features:
 - Upgrades SPR_SIM to 26x48 and SPR_UI to 24x24 for crisper facial & physique detail.
+- Applies chroma-key (#00FF00) alpha masking & edge de-spill on full-res crops
+  before resizing with Image.Resampling.LANCZOS to prevent green halos.
 - Fast buffered C header emission with clean CLI options (--strict, --asset-dir, --out).
-- Chroma key (#00FF00) removal with edge-spill de-greening and 0xF81F collision safety.
 """
 
 import argparse
@@ -46,8 +47,31 @@ def is_chroma_green(r, g, b):
     return g > 160 and r < 125 and b < 125 and (g - max(r, b)) > 65
 
 
-def despill_and_convert(img_rgba):
-    """Key out chroma green & low-alpha pixels, de-spill green edges, and pack RGB565."""
+def mask_and_despill_fullres(crop_rgba):
+    """Apply chroma-key alpha mask and de-spill on full-res crop prior to Lanczos resize."""
+    masked = crop_rgba.copy()
+    w, h = masked.size
+    px = masked.load()
+
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a < 128 or is_chroma_green(r, g, b):
+                px[x, y] = (0, 0, 0, 0)
+                continue
+
+            # Suppress green bounce on semi-lit edges without crushing warm/cool tones
+            rb_max = max(r, b)
+            if g > rb_max + 20 and r < 150 and b < 150:
+                g = rb_max + 8
+
+            px[x, y] = (r, g, b, 255)
+
+    return masked
+
+
+def pack_rgba_to_565(img_rgba):
+    """Convert opaque pixels (alpha >= 128) to RGB565 and map transparent pixels to 0xF81F."""
     w, h = img_rgba.size
     px = img_rgba.load()
     out = [TRANS_KEY_565] * (w * h)
@@ -56,16 +80,10 @@ def despill_and_convert(img_rgba):
         row_offset = y * w
         for x in range(w):
             r, g, b, a = px[x, y]
-            if a < 128 or is_chroma_green(r, g, b):
+            if a < 128:
                 out[row_offset + x] = TRANS_KEY_565
-                continue
-
-            # Suppress green bounce on semi-lit edges without crushing warm/cool tones
-            rb_max = max(r, b)
-            if g > rb_max + 20 and r < 150 and b < 150:
-                g = rb_max + 8
-
-            out[row_offset + x] = rgb_to_565(r, g, b)
+            else:
+                out[row_offset + x] = rgb_to_565(r, g, b)
 
     return out
 
@@ -304,8 +322,9 @@ def main():
                     right = max(left + 1, min(sw, (c + 1) * cw - pad_x))
                     bottom = max(top + 1, min(sh, (r + 1) * ch - pad_y))
                     crop = sheet_img.crop((left, top, right, bottom))
-                    resized = crop.resize((tw, th), Image.Resampling.BILINEAR)
-                    pixels = despill_and_convert(resized)
+                    masked = mask_and_despill_fullres(crop)
+                    resized = masked.resize((tw, th), Image.Resampling.LANCZOS)
+                    pixels = pack_rgba_to_565(resized)
                 else:
                     pixels = gen_fallback_sprite(prefix, global_idx, tw, th)
 
