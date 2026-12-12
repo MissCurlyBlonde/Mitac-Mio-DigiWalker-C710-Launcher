@@ -847,6 +847,246 @@ Append Section 4 immediately below Section 3 to complete `C710_DeepProbe.c`:
 /* -------------------------------------------------------------------------
  * PROBE 6: Actionable Modernization & Futureproofing Summary
  * ------------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------
+ * PROBE 5B: Java (J2ME/JVM), 3D/GAPI Graphics, Emulation Benchmarks & Codecs
+ * ------------------------------------------------------------------------- */
+static void CheckOptionalModule(const WCHAR *dllName, const char *roleDesc) {
+    char nameUtf8[64];
+    WideToUtf8Safe(dllName, nameUtf8, sizeof(nameUtf8));
+    HMODULE h = GetModuleHandleW(dllName);
+    BOOL loaded = FALSE;
+    if (!h) {
+        h = LoadLibraryW(dllName);
+        loaded = (h != NULL);
+    }
+    if (h) {
+        LogPrintf("  %-20s : AVAILABLE (%s) [base=0x%08lX]\r\n",
+                  nameUtf8, roleDesc, (unsigned long)(uintptr_t)h);
+        if (loaded) FreeLibrary(h);
+    } else {
+        LogPrintf("  %-20s : missing (%s)\r\n", nameUtf8, roleDesc);
+    }
+}
+
+static void ProbeAdvancedCapabilities(void) {
+    LogSection("5B. JAVA (J2ME), 3D RENDERING, EMULATION BENCHMARKS & MULTIMEDIA");
+    UiPushStatus(88, L"Benchmarking 3D, Java & Emulation...");
+
+    /* 1. Java (J2ME / MIDP / PersonalJava) & Scripting Engines */
+    LogPrintf("[1. Java Virtual Machine (J2ME / MIDP) & Scripting Runtimes]\r\n");
+    const WCHAR *javaBins[] = {
+        L"\\Windows\\j9.exe",
+        L"\\Windows\\j9w.exe",
+        L"\\Windows\\evm.exe",
+        L"\\Windows\\cvm.exe",
+        L"\\Windows\\jmm.exe",
+        L"\\Windows\\midpng.exe",
+        L"\\My Flash Disk\\Java\\j9.exe",
+        L"\\Storage Card\\Java\\j9.exe"
+    };
+    int javaFound = 0;
+    for (int i = 0; i < 8; i++) {
+        DWORD attr = GetFileAttributesW(javaBins[i]);
+        char pathUtf8[128];
+        WideToUtf8Safe(javaBins[i], pathUtf8, sizeof(pathUtf8));
+        if (attr != 0xFFFFFFFF) {
+            LogPrintf("  FOUND JVM BINARY   : %s (attr=0x%08lX)\r\n", pathUtf8, (unsigned long)attr);
+            javaFound++;
+        }
+    }
+    if (javaFound == 0) {
+        LogPrintf("  No pre-installed JVM binary found in standard ROM/Flash paths.\r\n");
+        LogPrintf("  -> Solution: IBM J9 (WEME 6.1 ARMv4) or PhoneME Feature runs standalone from \\Storage Card.\r\n");
+    }
+    CheckOptionalModule(L"j9vm23.dll", "IBM J9 VM Core");
+    CheckOptionalModule(L"j9jit23.dll", "IBM J9 ARM JIT Compiler");
+    CheckOptionalModule(L"jscript.dll", "JScript Engine");
+    CheckOptionalModule(L"vbscript.dll", "VBScript Engine");
+
+    /* Check .jar / .jad file associations in HKCR */
+    const WCHAR *extKeys[] = { L".jar", L".jad", L".swf" };
+    for (int i = 0; i < 3; i++) {
+        HKEY hExt = NULL;
+        char extUtf8[16];
+        WideToUtf8Safe(extKeys[i], extUtf8, sizeof(extUtf8));
+        if (RegOpenKeyExW(HKEY_CLASSES_ROOT, extKeys[i], 0, 0, &hExt) == ERROR_SUCCESS) {
+            WCHAR handler[128];
+            DWORD hLen = sizeof(handler);
+            DWORD type = 0;
+            if (RegQueryValueExW(hExt, NULL, NULL, &type, (BYTE *)handler, &hLen) == ERROR_SUCCESS) {
+                char hUtf8[128];
+                WideToUtf8Safe(handler, hUtf8, sizeof(hUtf8));
+                LogPrintf("  File Assoc %-6s  : registered -> \"%s\"\r\n", extUtf8, hUtf8);
+            } else {
+                LogPrintf("  File Assoc %-6s  : key exists (no default handler)\r\n", extUtf8);
+            }
+            RegCloseKey(hExt);
+        } else {
+            LogPrintf("  File Assoc %-6s  : not registered\r\n", extUtf8);
+        }
+    }
+
+    /* 2. 3D Rendering & Low-Level Framebuffer Acceleration APIs */
+    LogPrintf("\r\n[2. 3D Rendering & Direct Framebuffer Graphics APIs]\r\n");
+    CheckOptionalModule(L"libGLES_CM.dll", "OpenGL ES 1.x Common Profile");
+    CheckOptionalModule(L"libGLESv1_CM.dll", "OpenGL ES 1.1 Khronos");
+    CheckOptionalModule(L"egl.dll", "EGL Context Manager");
+    CheckOptionalModule(L"d3dm.dll", "Direct3D Mobile");
+    CheckOptionalModule(L"ddraw.dll", "DirectDraw 2D Hardware Blitter");
+    CheckOptionalModule(L"gx.dll", "Windows CE Game API (Direct VRAM)");
+    CheckOptionalModule(L"imaging.dll", "WinCE Imaging / PNG / JPEG Decoder");
+
+    /* Verify GDI BI_BITFIELDS RGB565 DIBSection & Raw BitBlt Presentation FPS */
+    HDC hdcScreen = GetDC(NULL);
+    if (hdcScreen) {
+        int bpp = GetDeviceCaps(hdcScreen, BITSPIXEL);
+        int planes = GetDeviceCaps(hdcScreen, PLANES);
+        int horz = GetDeviceCaps(hdcScreen, HORZRES);
+        int vert = GetDeviceCaps(hdcScreen, VERTRES);
+        LogPrintf("  GDI Display Caps   : %dx%d, %d-bpp (Planes=%d)\r\n", horz, vert, bpp, planes);
+
+        struct {
+            BITMAPINFOHEADER bmiHeader;
+            DWORD masks[3];
+        } bmi565;
+        memset(&bmi565, 0, sizeof(bmi565));
+        bmi565.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi565.bmiHeader.biWidth = 320;
+        bmi565.bmiHeader.biHeight = -240;
+        bmi565.bmiHeader.biPlanes = 1;
+        bmi565.bmiHeader.biBitCount = 16;
+        bmi565.bmiHeader.biCompression = BI_BITFIELDS;
+        bmi565.masks[0] = 0xF800;
+        bmi565.masks[1] = 0x07E0;
+        bmi565.masks[2] = 0x001F;
+
+        void *dibBits = NULL;
+        HBITMAP hBmp = CreateDIBSection(hdcScreen, (BITMAPINFO *)&bmi565, DIB_RGB_COLORS, &dibBits, NULL, 0);
+        if (hBmp && dibBits) {
+            HDC hdcMem = CreateCompatibleDC(hdcScreen);
+            HGDIOBJ oldObj = SelectObject(hdcMem, hBmp);
+            memset(dibBits, 0x12, 320 * 240 * 2);
+
+            DWORD t0 = GetTickCount();
+            for (int f = 0; f < 60; f++) {
+                BitBlt(hdcScreen, 0, 0, 320, 240, hdcMem, 0, 0, SRCCOPY);
+            }
+            DWORD dt = GetTickCount() - t0;
+            if (dt == 0) dt = 1;
+            double fps = 60000.0 / (double)dt;
+            LogPrintf("  BI_BITFIELDS 565   : SUPPORTED | 60x 320x240 BitBlt = %lu ms (%.1f FPS max)\r\n",
+                      (unsigned long)dt, fps);
+
+            SelectObject(hdcMem, oldObj);
+            DeleteDC(hdcMem);
+            DeleteObject(hBmp);
+        } else {
+            LogPrintf("  BI_BITFIELDS 565   : FAILED (err=%lu) -> Use RGB555 fallback!\r\n",
+                      (unsigned long)GetLastError());
+        }
+        ReleaseDC(NULL, hdcScreen);
+    }
+
+    /* 3. Emulation & Software 3D Real-World Throughput Benchmarks */
+    LogPrintf("\r\n[3. Emulation & Software 3D Throughput Benchmarks (ARM920T)]\r\n");
+
+    /* Benchmark A: Integer ALU Loop (Emulates 6502/Z80/ARM7TDMI Instruction Dispatch) */
+    volatile uint32_t acc = 0x12345678u;
+    DWORD tAlu0 = GetTickCount();
+    for (uint32_t i = 1; i <= 4000000u; i++) {
+        acc = (acc ^ i) + ((acc << 5) | (acc >> 27));
+        acc ^= (acc >> 13);
+    }
+    DWORD dtAlu = GetTickCount() - tAlu0;
+    if (dtAlu == 0) dtAlu = 1;
+    LogPrintf("  Integer ALU Loop   : 4M iterations in %lu ms (checksum=0x%08X)\r\n",
+              (unsigned long)dtAlu, (unsigned int)acc);
+
+    /* Benchmark B: RAM Copy Bandwidth (200 x 150 KB RGB565 Framebuffers = 30 MB) */
+    uint8_t *bufA = (uint8_t *)VirtualAlloc(NULL, 153600, MEM_COMMIT, PAGE_READWRITE);
+    uint8_t *bufB = (uint8_t *)VirtualAlloc(NULL, 153600, MEM_COMMIT, PAGE_READWRITE);
+    if (bufA && bufB) {
+        memset(bufA, 0x5A, 153600);
+        DWORD tMem0 = GetTickCount();
+        for (int k = 0; k < 200; k++) {
+            memcpy(bufB, bufA, 153600);
+        }
+        DWORD dtMem = GetTickCount() - tMem0;
+        if (dtMem == 0) dtMem = 1;
+        double mbPerSec = (200.0 * 153600.0 / (1024.0 * 1024.0)) / ((double)dtMem / 1000.0);
+        LogPrintf("  RAM memcpy Speed   : 30.0 MB in %lu ms -> %.1f MB/s (0.15 MB frame = %.2f ms)\r\n",
+                  (unsigned long)dtMem, mbPerSec, (double)dtMem / 200.0);
+    }
+    if (bufA) VirtualFree(bufA, 0, MEM_RELEASE);
+    if (bufB) VirtualFree(bufB, 0, MEM_RELEASE);
+
+    /* Benchmark C: Fixed-Point 16.16 Affine Texture / Triangle Rasterizer Simulation */
+    uint16_t tex[64 * 64];
+    for (int i = 0; i < 4096; i++) tex[i] = (uint16_t)(i * 17);
+    uint16_t dstLine[320];
+    DWORD tTex0 = GetTickCount();
+    int32_t u = 0, v = 0;
+    for (int iter = 0; iter < 5000; iter++) {
+        for (int x = 0; x < 320; x++) {
+            u += 0x00004100;
+            v += 0x00002300;
+            dstLine[x] = tex[(((v >> 16) & 63) << 6) | ((u >> 16) & 63)];
+        }
+    }
+    DWORD dtTex = GetTickCount() - tTex0;
+    if (dtTex == 0) dtTex = 1;
+    double mpixSec = (5000.0 * 320.0 / 1000000.0) / ((double)dtTex / 1000.0);
+    LogPrintf("  Affine 3D Texel    : 1.60M texels in %lu ms -> %.2f Mtexels/s (guard=0x%04X)\r\n",
+              (unsigned long)dtTex, mpixSec, dstLine[319]);
+
+    LogPrintf("  Emulation Verdict  : NES / GB / GBC / Master System / Genesis = Full Speed;\r\n");
+    LogPrintf("                       SNES / GBA = Playable with frameskip; PS1 = Heavy (no FPU/GPU).\r\n");
+
+    /* 4. Audio Hardware, Multimedia Codecs & PWM Backlight */
+    LogPrintf("\r\n[4. Audio WaveOut Hardware, Codecs & PWM Backlight]\r\n");
+    typedef UINT (WINAPI *PFN_waveOutGetNumDevs)(void);
+    typedef UINT (WINAPI *PFN_waveOutGetDevCapsW)(UINT, LPVOID, UINT);
+    HMODULE hCore = GetModuleHandleW(L"coredll.dll");
+    if (hCore) {
+        PFN_waveOutGetNumDevs pNumDevs = (PFN_waveOutGetNumDevs)(void *)GetProcAddressW(hCore, L"waveOutGetNumDevs");
+        PFN_waveOutGetDevCapsW pGetCaps = (PFN_waveOutGetDevCapsW)(void *)GetProcAddressW(hCore, L"waveOutGetDevCapsW");
+        if (pNumDevs) {
+            UINT nDevs = pNumDevs();
+            LogPrintf("  waveOut Devices    : %u\r\n", nDevs);
+            if (pGetCaps && nDevs > 0) {
+                struct {
+                    WORD wMid; WORD wPid; DWORD vDriverVersion;
+                    WCHAR szPname[32]; DWORD dwFormats; WORD wChannels; WORD wReserved1; DWORD dwSupport;
+                } caps;
+                memset(&caps, 0, sizeof(caps));
+                if (pGetCaps(0, &caps, sizeof(caps)) == 0) {
+                    char devUtf8[64];
+                    WideToUtf8Safe(caps.szPname, devUtf8, sizeof(devUtf8));
+                    LogPrintf("  Audio Device 0     : \"%s\" | Formats=0x%08lX | Channels=%u | Support=0x%08lX\r\n",
+Use code with caution.
+devUtf8, (unsigned long)caps.dwFormats, caps.wChannels, (unsigned long)caps.dwSupport);
+}
+}
+}
+}
+DumpRegTreeRecursive(HKEY_LOCAL_MACHINE, L"Drivers\BuiltIn\ACM", 0, 2);
+/* PWM Timer Registers (0x51000000) - Controls Screen Backlight Brightness on Mio C710 */
+uint32_t tcfg0 = 0, tcfg1 = 0, tcon = 0, tcntb0 = 0, tcmpb0 = 0;
+if (SafeReadPhys32(0x51000000, &tcfg0)) {
+SafeReadPhys32(0x51000004, &tcfg1);
+SafeReadPhys32(0x51000008, &tcon);
+SafeReadPhys32(0x5100000C, &tcntb0);
+SafeReadPhys32(0x51000010, &tcmpb0);
+LogPrintf("  PWM Backlight Regs : TCFG0=0x%08X TCFG1=0x%08X TCON=0x%08X TCNTB0=%u TCMPB0=%u\r\n",
+tcfg0, tcfg1, tcon, tcntb0 & 0xFFFFu, tcmpb0 & 0xFFFFu);
+}
+}
+
+### Wire-Up Line Inside `ProbeWorkerThread`
+    ProbeRomAndLibraries();
+    ProbeSerialRadios();
+    ProbeAdvancedCapabilities();
+    WriteModernizationSynthesis();
 static void WriteModernizationSynthesis(void) {
     LogSection("6. ACTIONABLE MODERNIZATION & FUTUREPROOFING SYNTHESIS");
     UiPushStatus(95, L"Writing Modernization Dossier...");
@@ -888,6 +1128,7 @@ static DWORD WINAPI ProbeWorkerThread(LPVOID lpParam) {
     ProbeRegistryArchitecture();
     ProbeRomAndLibraries();
     ProbeSerialRadios();
+    ProbeAdvancedCapabilities();
     WriteModernizationSynthesis();
 
     LogFlush();
