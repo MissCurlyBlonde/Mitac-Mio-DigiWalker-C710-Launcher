@@ -1516,7 +1516,7 @@ static LRESULT CALLBACK TelemSubclassProc(HWND hWnd, UINT msg, WPARAM wParam, LP
     return res;
 }
 
-static void TelemRenderFrameWrapper(screenDC) {
+static void TelemRenderFrameWrapper(HDC screenDC) {
     if (g_lastAuditedTab == -1 && g_buttonCount > 0) {
         g_lastAuditedTab = g_activeTab;
         g_lastAuditedLand = g_isLandscape;
