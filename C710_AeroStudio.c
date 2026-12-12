@@ -50,6 +50,26 @@ static void    TelemRenderFrameWrapper(HDC screenDC);
 #define DeleteObject           TelemDeleteObject
 #define CreateWindowExW        TelemCreateWindowExW
 #define RenderEntireAeroFrame  TelemRenderFrameWrapper_Orig
+/*
+ * PLAIN-ENGLISH SUMMARY (WINCE 4.2 FRAMERECT REPLACEMENT):
+ * - What This Code Does: Replaces the missing Windows desktop FrameRect border-drawing helper with a 100% native Windows CE 4.2 border drawer built from FillRect.
+ * - Key Functions & Parts: AeroFrameRect draws the top, bottom, left, and right 1-pixel border lines of any glass panel or Aero button using native Windows CE rectangle fills.
+ * - Real-World Use Case: Fixes the final linker error in GitHub Actions so C710_AeroStudio.exe builds cleanly and draws crisp Aero glass borders on your Mio C710.
+ */
+static int AeroFrameRect(HDC hdc, const RECT *rc, HBRUSH hbr) {
+    if (!rc || rc->right <= rc->left || rc->bottom <= rc->top) return 0;
+    RECT top = { rc->left, rc->top, rc->right, rc->top + 1 };
+    RECT bot = { rc->left, rc->bottom - 1, rc->right, rc->bottom };
+    RECT lft = { rc->left, rc->top, rc->left + 1, rc->bottom };
+    RECT rgt = { rc->right - 1, rc->top, rc->right, rc->bottom };
+    FillRect(hdc, &top, hbr);
+    FillRect(hdc, &bot, hbr);
+    FillRect(hdc, &lft, hbr);
+    FillRect(hdc, &rgt, hbr);
+    return 1;
+}
+#define FrameRect AeroFrameRect
+
 
 typedef struct _CE_TRIVERTEX {
     LONG x;
