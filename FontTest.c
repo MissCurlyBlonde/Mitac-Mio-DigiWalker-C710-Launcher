@@ -55,6 +55,14 @@ static wchar_t g_dbgSummary[220] = L"Init...";
 static int g_customCount = 0;
 static int g_builtinCount = 0;
 
+static int ScaleBy72(int pt, int dpiY) {
+    long num = (long)pt * (long)(dpiY > 0 ? dpiY : 96);
+    if (num >= 0) {
+        return (int)((num + 36) / 72);
+    }
+    return (int)((num - 36) / 72);
+}
+
 static BOOL SameFace(const wchar_t* a, const wchar_t* b) {
     return _wcsicmp(a, b) == 0;
 }
@@ -215,7 +223,6 @@ static void RebuildFilteredView(void) {
 
 static void DiscoverAllFonts(void) {
     HDC hdc;
-    LOGFONTW lf;
 
     g_fontCount = 0;
     g_customCount = 0;
@@ -229,9 +236,7 @@ static void DiscoverAllFonts(void) {
     /* 2. Enumerare fonturi built-in din sistem */
     hdc = GetDC(NULL);
     if (hdc) {
-        memset(&lf, 0, sizeof(lf));
-        lf.lfCharSet = DEFAULT_CHARSET;
-        EnumFontFamiliesExW(hdc, &lf, EnumBuiltInFontProc, 0, 0);
+        EnumFontFamiliesW(hdc, NULL, EnumBuiltInFontProc, 0);
         ReleaseDC(NULL, hdc);
     }
 
@@ -259,7 +264,7 @@ static void CleanupCustomFonts(void) {
 
 static HFONT MakeFont(HDC hdc, int pt, BOOL bold, const wchar_t* face) {
     int dpiY = GetDeviceCaps(hdc, LOGPIXELSY);
-    int h = -MulDiv(pt, dpiY > 0 ? dpiY : 96, 72);
+    int h = -ScaleBy72(pt, dpiY);
 
     return CreateFontW(
         h,
