@@ -17,3 +17,7 @@ KEEP EVERY ZIP I GIVE YOU in one folder (Archive). Each zip is a complete pictur
 wrong, the previous zip is the way back. GitHub also keeps every upload: "History" on a file shows older versions.
 IF AN AI OR A HUMAN BREAKS SOMETHING:  send me  (1) the current file,  (2) the output of check_project.bat,  (3) the last zip that worked.
 I compare, name what is lost or broken, restore it, and tell you what happened.
+
+MODULAR LAUNCHER (14 Dec 2026): source is now in launcher/*.c. Never compile the
+fragments independently. Verify with Tools/launcher_source.py --check and
+Tools/c710_verify.py, then inspect the GitHub Actions output before device use.

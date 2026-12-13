@@ -1,3 +1,15 @@
+v26 (14 Dec 2026; source organization only; NO INTENDED BEHAVIOR CHANGE; hardware build pending)
+    SPLIT   C710auto.c into ten ordered launcher/*.c source fragments. Root C710auto.c is now
+            a small unity-build entry point. Concatenating the fragments reproduces the previous
+            source byte-for-byte (291788 bytes), and host GCC preprocessing output matched exactly.
+    KEPT    All 36 numbered sections, 299 original functions, PURE markers, RGB555 drawing,
+            theme artwork positions, saves/settings, hardware controls and other five applications.
+    ADDED   Tools/launcher_source.py; adjusted c710_verify.py, bar_test.py and stubcheck.py to
+            understand the module layout. No original known-good baseline was rewritten.
+    BUILD   Active .github/workflows/build.yml now runs source/baseline/bar verification and
+            supplies -I. for the nested includes. No CeGCC/hardware assertion until Actions passes.
+    NOTE    Unity compilation is intentional; independent object files are a separate future stage.
+
 v25 (7 Dec 2026 ~10:40 UTC; STRUCTURE + SAFETY, NO BEHAVIOUR CHANGE; not built here, the build is on GitHub)
     ADDED   C710auto.c now has a banner (what it is, how to read it, 8 rules for anybody who edits it), a TABLE OF CONTENTS and 36 numbered SECTION labels with a short
             description and the main function names of each. COMMENTS ONLY: the program text without comments is IDENTICAL to the previous file (checked by the tool).

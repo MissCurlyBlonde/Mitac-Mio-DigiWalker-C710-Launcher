@@ -1,3 +1,8 @@
+MODULAR SOURCE NOTE (14 Dec 2026): The root C710auto.c now includes ordered
+launcher/*.c fragments. Section line numbers below refer to the assembled source;
+run python Tools/launcher_source.py --assemble to inspect that version.
+See launcher/README.md for the module-to-section map.
+
 PROJECT MAP of C710auto.c  -  v25 (structured, 7 Dec 2026)
 ==============================================================================
 

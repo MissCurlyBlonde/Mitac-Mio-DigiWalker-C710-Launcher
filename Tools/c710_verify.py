@@ -106,6 +106,13 @@ def check_file(path, update=False):
     name = os.path.basename(path)
     problems, notes = [], []
     raw = open(path, 'rb').read()
+    if name == 'C710auto.c' and b'#include "launcher/' in raw:
+        try:
+            from launcher_source import read_launcher_bytes
+            raw = read_launcher_bytes(path)
+        except (OSError, ValueError) as exc:
+            problems.append('could not expand modular launcher: %s' % exc)
+
     try:
         text = raw.decode('ascii')
     except UnicodeDecodeError as e:

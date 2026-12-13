@@ -1,3 +1,8 @@
+MODULAR SOURCE NOTE (14 Dec 2026): C710auto.c is now a small unity entry point.
+Original sections 01-36 are maintained in launcher/*.c, ordered by launcher/README.md.
+Run python Tools/launcher_source.py --check, then python Tools/c710_verify.py.
+All original functions and PURE blocks are preserved in the expanded source.
+
 START HERE - for any AI (or person) who is going to work on the Mio C710 launcher project              7 Dec 2026
 The device: Mio DigiWalker C710, Windows CE .NET 4.2, ARM, 320x240 touch, plain GDI, no FPU. David (graphic designer) cannot compile or code:
 he builds on GitHub (Actions), tests on the device, and makes the artwork. The project is large and was built over many sessions: DO NOT BREAK IT.

@@ -58,3 +58,12 @@ TIPS
   * Connection drops: run c710_display.py from a terminal opened as Administrator, and set Windows USB
     selective suspend to Disabled in Power Options.
   * If a new launcher ever misbehaves: C710auto.old on the card is the previous version.
+
+
+## Modular main launcher (14 Dec 2026)
+
+The main `C710auto.exe` program is now maintained as ten ordered C fragments
+in [launcher/README.md](launcher/README.md). `C710auto.c` remains the one
+CeGCC entry point so existing code, static symbols and device behavior stay
+unchanged. The active GitHub workflow verifies the reconstructed source and
+the original function baseline before compiling all original executables.

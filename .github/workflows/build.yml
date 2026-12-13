@@ -15,6 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify the modular launcher, baseline and pure seconds-bar tests
+        run: |
+          set -e
+          python3 Tools/launcher_source.py --check
+          python3 Tools/c710_verify.py
+          python3 Tools/bar_test.py
+
       - name: Install CeGCC toolchain
         run: |
           set -e
@@ -45,7 +52,7 @@ jobs:
             fi
             echo "Building $f -> out/$n.exe"
             # one program failing must not throw away the ones that built fine
-            if arm-mingw32ce-gcc -O2 -static-libgcc -o "out/$n.exe" "$f" $res; then
+            if arm-mingw32ce-gcc -O2 -I. -static-libgcc -o "out/$n.exe" "$f" $res; then
               arm-mingw32ce-strip "out/$n.exe" || true
             else
               echo "::error::$f failed to build"

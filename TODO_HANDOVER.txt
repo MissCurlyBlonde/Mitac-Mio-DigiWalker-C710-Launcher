@@ -1,3 +1,9 @@
+>>> v26 (14 Dec 2026): MAIN LAUNCHER MODULAR SOURCE SPLIT, PROPOSED VIA DRAFT PR. Ten launcher/*.c
+>>> fragments contain the entire unmodified v25 program in original order; C710auto.c is the entry point.
+>>> Host preprocessor and bytewise source fidelity matched. GitHub Actions CeGCC build and device tests
+>>> still required before acceptance. Keep the branch unmerged until C710auto.exe runs on the C710.
+>>> Original TODO priorities, artwork contract and all six application targets are unchanged.
+
 TODO AND HANDOVER  -  Mitac Mio DigiWalker C710 launcher
 =======================================================
 Written by me, for me. READ THIS FIRST, then CHANGELOG.txt and PROMISES.txt.

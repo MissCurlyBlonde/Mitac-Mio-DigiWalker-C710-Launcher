@@ -1,3 +1,6 @@
+  [v26, 14 Dec 2026] Main C710auto launcher sliced into 10 ordered .c fragments by a unity
+  entry point, preserving all prior functions and behavior. Regression gating updated for modular source.
+  NOT YET DEVICE-VERIFIED; awaiting GitHub Actions and real C710 test before merge.
   [v23] Two new themes from the concepts (Rose Gold Velvet, Aero Glass) + master-layout builder: DONE, WAITING FOR THE DEVICE TEST. Still open: weather icons (ITEM W), viewer v2, snow/countdown/season, charging shimmer.
 PROMISES AND STATUS  (kept up to date every session - nothing gets forgotten)
 =========================================================================

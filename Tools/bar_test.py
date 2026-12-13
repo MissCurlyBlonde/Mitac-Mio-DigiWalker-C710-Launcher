@@ -4,7 +4,8 @@ pieces equal v18, 15 s per quarter clockwise, the fast incremental repaint gives
 screen corners stay untouched. With a folder name it also writes zoomed pictures of the corners. Needs gcc. Prints ALL TESTS PASSED. (v18, v19)"""
 import os, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
-src = open(os.path.join(here, '..', 'C710auto.c'), encoding='latin-1').read()
+from launcher_source import read_launcher
+src = read_launcher(os.path.join(here, '..', 'C710auto.c'), encoding='latin-1')
 a = src.index('/* ==== BAR PURE BEGIN ==== */'); b = src.index('/* ==== BAR PURE END ==== */')
 head = '''#include <stdio.h>
 #include <stdlib.h>
