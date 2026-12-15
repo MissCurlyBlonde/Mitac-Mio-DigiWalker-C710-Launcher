@@ -1,0 +1,39 @@
+name: C710 Households
+on:
+  workflow_dispatch:
+  push:
+    branches: [sims-development]
+    paths:
+      - Households/C710_Sims.zip
+      - .github/workflows/c710-households.yml
+permissions:
+  contents: read
+jobs:
+  arm9:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Households
+      - name: Extract complete sources
+        run: unzip -q Households/C710_Sims.zip 'C710_Sims/Source/*'
+      - name: Install pinned CE toolchain
+        run: |
+          set -eu
+          curl -fsSL --retry 3 https://github.com/brain-hackers/cegcc-build/releases/download/2022-10-26-225811/cegcc-x86_64-2022-10-26-225811.zip -o cegcc.zip
+          echo "944d513b58a86368e155a1e90dee20a2749bffb628b4f19e9ec250407684e625  cegcc.zip" | sha256sum -c -
+          unzip -q cegcc.zip -d "$RUNNER_TEMP"
+          chmod -R u+rx "$RUNNER_TEMP/cegcc"
+          echo "$RUNNER_TEMP/cegcc/bin" >> "$GITHUB_PATH"
+      - name: Build ARMv4T release
+        working-directory: C710_Sims/Source
+        run: bash build.sh
+      - name: Test release, saves, rendering, poses and recorder on host
+        working-directory: C710_Sims/Source
+        run: bash bench/run.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: C710-Windows-CE
+          path: C710_Sims/Source/*.exe
+          if-no-files-found: error
