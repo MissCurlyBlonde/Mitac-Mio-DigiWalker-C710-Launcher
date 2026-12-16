@@ -1,5 +1,0 @@
-# the launcher draws the link light, arrows, page dots, Home icons and bars itself
-chrome=live
-text=F4F6FA
-accent=F0C45C
-date=D8DCE4
