@@ -18,7 +18,7 @@ jobs:
       - name: Install CeGCC toolchain
         run: |
           set -e
-          wget -q https://github.com/brain-hackers/cegcc-build/releases/download/2022-10-26-225811/cegcc-x86_64-2022-10-26-225811.zip
+          wget -q https://github.com
           unzip -q cegcc-x86_64-2022-10-26-225811.zip -d /tmp/cegcc_x
           GCC=$(find /tmp/cegcc_x -name arm-mingw32ce-gcc -type f | head -n1)
           echo "Found compiler at: $GCC"
@@ -64,3 +64,45 @@ jobs:
         with:
           name: C710-programs
           path: out/
+
+  build-win11-previews:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Win11 Previews
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out_win11 | Out-Null
+          $failed = @()
+          Get-ChildItem -Filter *.c | ForEach-Object {
+            $n = $_.BaseName
+            $resArgs = @()
+            if (Test-Path "$n.rc") {
+              windres -O coff -i "$n.rc" -o "$env:TEMP\$n.res.o"
+              if ($LASTEXITCODE -eq 0) {
+                $resArgs += "$env:TEMP\$n.res.o"
+                Write-Host "Icon added to ${n}_Win11.exe"
+              } else {
+                Write-Host "::warning::Could not compile $n.rc, building without icon"
+              }
+            }
+            Write-Host "Building $($_.Name) -> out_win11/${n}_Win11.exe"
+            gcc -O2 $_.Name @resArgs -lgdi32 -lmsimg32 -lwinmm -mwindows -o "out_win11/${n}_Win11.exe"
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error::$($_.Name) failed Win11 preview build"
+              $failed += $_.Name
+            }
+          }
+          Get-ChildItem out_win11
+          if ($failed.Count -gt 0) {
+            Write-Host "These programs failed Win11 preview build: $($failed -join ', ')"
+            exit 1
+          }
+
+      - name: Upload Win11 Previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Win11-Previews
+          path: out_win11/
