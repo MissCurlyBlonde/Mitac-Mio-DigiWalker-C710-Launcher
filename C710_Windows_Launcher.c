@@ -28,7 +28,18 @@
 
 #define TIMER_CLOCK_ID    1
 #define TIMER_ANIM_ID     2
+#define TIMER_HOME_ID     3
+#define BROWSER_LIMIT     512
+#define ROOT_COUNT        7
 
+#ifdef _WIN32_WCE
+#ifndef GWLP_USERDATA
+#define GWLP_USERDATA GWL_USERDATA
+#define GetWindowLongPtr GetWindowLong
+#define SetWindowLongPtr SetWindowLong
+#define LONG_PTR LONG
+#endif
+#endif
 #define TRANSPARENT_KEY   RGB(255, 0, 255)
 
 #ifndef _WIN32_WCE
@@ -63,7 +74,8 @@ typedef enum {
     MODAL_FILE_BROWSER = 2,
     MODAL_SYS_STATUS = 3,
     MODAL_APP_DRAWER = 4,
-    MODAL_DISPLAY_SETTINGS = 5
+    MODAL_DISPLAY_SETTINGS = 5,
+    MODAL_KEY_LEARN = 6
 } ModalType;
 
 typedef struct {
@@ -109,10 +121,23 @@ typedef struct {
 typedef struct {
     HMODULE hCoreDll;
     HMODULE hAygShellDll;
+#ifndef _WIN32_WCE
+    HMODULE hMsimg;
+#endif
     PFN_TRANSPARENTIMAGE pfnTransparentImage;
     PFN_SHLOADDIBITMAP pfnSHLoadDIBitmap;
     int apis_resolved;
 } DynamicApiTable;
+
+typedef struct { TCHAR name[MAX_PATH]; int directory; } BrowserEntry;
+typedef SHORT (WINAPI *PFN_ASYNC_KEY)(int);
+#ifdef _WIN32_WCE
+typedef DWORD C710_WAVE_HANDLE;
+#else
+typedef UINT_PTR C710_WAVE_HANDLE;
+#endif
+typedef UINT (WINAPI *PFN_WAVE_GET)(C710_WAVE_HANDLE, DWORD *);
+typedef UINT (WINAPI *PFN_WAVE_SET)(C710_WAVE_HANDLE, DWORD);
 
 typedef struct {
     ThemeId active_theme;
@@ -140,6 +165,17 @@ typedef struct {
     int last_minute;
     int suspended_for_child;
     HANDLE child_process;
+    int child_terminating, home_key, home_event, home_button, autostart_hotkey;
+    HANDLE home_event_handle;
+    PFN_ASYNC_KEY async_key;
+    unsigned char keyprev[256];
+    int home_polling, learn_ready;
+    DWORD saved_volume;
+    int muted;
+    TCHAR browser_dir[MAX_PATH];
+    BrowserEntry *browser_entries;
+    int browser_count, browser_truncated;
+
 
     /* Draggable / closable / min-max themed window state */
     ModalType active_modal;
@@ -148,6 +184,7 @@ typedef struct {
     int win_maximized;
     int win_minimized;
     int dragging_win;
+    int caption_click;
     POINT drag_offset;
     int modal_scroll;
 
@@ -182,30 +219,37 @@ typedef struct {
 
 /* BAKED_ASSETS_HERE */
 
-static void InitDynamicApis(DynamicApiTable *api) {
+static int ResolveToolPath(const LauncherState *st, const TCHAR *rel, TCHAR *out, size_t cap);
+static void InitDynamicApis(LauncherState *st) {
+    DynamicApiTable *api=&st->api;
     if (!api || api->apis_resolved) return;
     ZeroMemory(api, sizeof(*api));
 
-    api->hCoreDll = GetModuleHandle(_T("coredll.dll"));
-    if (!api->hCoreDll) api->hCoreDll = LoadLibrary(_T("coredll.dll"));
+    api->hCoreDll = LoadLibrary(_T("coredll.dll"));
     if (api->hCoreDll) {
-#ifdef UNICODE
+#ifdef _WIN32_WCE
         api->pfnTransparentImage = (PFN_TRANSPARENTIMAGE)GetProcAddress(api->hCoreDll, _T("TransparentImage"));
 #else
         api->pfnTransparentImage = (PFN_TRANSPARENTIMAGE)GetProcAddress(api->hCoreDll, "TransparentImage");
 #endif
     }
 
-    api->hAygShellDll = GetModuleHandle(_T("aygshell.dll"));
-    if (!api->hAygShellDll) api->hAygShellDll = LoadLibrary(_T("aygshell.dll"));
+#ifdef _WIN32_WCE
+    {TCHAR dll[MAX_PATH]; if(ResolveToolPath(st,_T("Utilities\\AYGSHELL.DLL"),dll,MAX_PATH)) api->hAygShellDll=LoadLibrary(dll);}
+#endif
+    if(!api->hAygShellDll) api->hAygShellDll = LoadLibrary(_T("aygshell.dll"));
     if (api->hAygShellDll) {
-#ifdef UNICODE
+#ifdef _WIN32_WCE
         api->pfnSHLoadDIBitmap = (PFN_SHLOADDIBITMAP)GetProcAddress(api->hAygShellDll, _T("SHLoadDIBitmap"));
 #else
         api->pfnSHLoadDIBitmap = (PFN_SHLOADDIBITMAP)GetProcAddress(api->hAygShellDll, "SHLoadDIBitmap");
 #endif
     }
 
+#ifndef _WIN32_WCE
+    api->hMsimg=LoadLibrary(_T("msimg32.dll"));
+    if(api->hMsimg)api->pfnTransparentImage=(PFN_TRANSPARENTIMAGE)GetProcAddress(api->hMsimg,"TransparentBlt");
+#endif
     api->apis_resolved = 1;
 }
 
@@ -215,8 +259,12 @@ static void ReleaseDynamicApis(DynamicApiTable *api) {
         FreeLibrary(api->hAygShellDll);
         api->hAygShellDll = NULL;
     }
+#ifndef _WIN32_WCE
+    if(api->hMsimg)FreeLibrary(api->hMsimg);api->hMsimg=NULL;
+#endif
     api->pfnSHLoadDIBitmap = NULL;
     api->pfnTransparentImage = NULL;
+    if (api->hCoreDll) FreeLibrary(api->hCoreDll);
     api->hCoreDll = NULL;
     api->apis_resolved = 0;
 }
@@ -292,18 +340,47 @@ static int FileExistsT(const TCHAR *path) {
     return (attr != 0xFFFFFFFF && (attr & FILE_ATTRIBUTE_DIRECTORY) == 0);
 }
 
+static const TCHAR *RootAt(const LauncherState *st, int i) {
+    static const TCHAR *roots[] = {_T("\\Storage Card"), _T("\\Storage Card\\WinLauncher"),
+        _T("\\SDMMC"), _T("\\SDMMC\\WinLauncher"), _T("\\My Flash Disk"), _T("\\My Flash Disk\\WinLauncher")};
+    return i == 0 ? st->base_dir : roots[i-1];
+}
+static int JoinPath(const TCHAR *root, const TCHAR *rel, TCHAR *out, size_t cap) {
+    size_t a,b; int slash;
+    if (!root || !root[0] || !rel || !rel[0] || !out || !cap) return 0;
+    a=_tcslen(root); b=_tcslen(rel); slash=root[a-1]!=_T('\\');
+    if (a+b+slash>=cap) {out[0]=0;return 0;}
+    _tcscpy(out,root); if(slash) _tcscat(out,_T("\\")); _tcscat(out,rel); return 1;
+}
+static int ResolveToolPath(const LauncherState *st, const TCHAR *rel, TCHAR *out, size_t cap) {
+    int r; if (!out || !cap) return 0; out[0]=0;
+    if (!rel || !rel[0]) return 0;
+    if (rel[0]==_T('\\') || rel[0]==_T('/') || (rel[1]==_T(':'))) {
+        if (_tcslen(rel)<cap && FileExistsT(rel)) { _tcscpy(out,rel); return 1; } return 0;
+    }
+    for(r=0;r<ROOT_COUNT;r++) if(JoinPath(RootAt(st,r),rel,out,cap) && FileExistsT(out)) return 1;
+    out[0]=0;return 0;
+}
+static int PersistentPath(const LauncherState *st,const TCHAR *name,TCHAR *out,size_t cap) {
+#ifdef _WIN32_WCE
+    if (_tcsnicmp(st->base_dir,_T("\\Windows"),8)!=0 && st->base_dir[0] && _tcscmp(st->base_dir,_T("\\")) && JoinPath(st->base_dir,name,out,cap)) return 1;
+    return JoinPath(_T("\\Storage Card"),name,out,cap);
+#else
+    return JoinPath(st->base_dir,name,out,cap);
+#endif
+}
 static HBITMAP LoadExternalBmpFile(LauncherState *st, const TCHAR *full_path) {
     HBITMAP hBmp = NULL;
     if (!st || !full_path || !full_path[0] || !FileExistsT(full_path)) {
         return NULL;
     }
-    InitDynamicApis(&st->api);
+    InitDynamicApis(st);
     if (st->api.pfnSHLoadDIBitmap) {
         hBmp = st->api.pfnSHLoadDIBitmap(full_path);
     }
     if (!hBmp) {
 #ifdef _WIN32_WCE
-        hBmp = (HBITMAP)LoadImage(NULL, full_path, IMAGE_BITMAP, 0, 0, 0);
+        hBmp = (HBITMAP)LoadImage(NULL, full_path, IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE);
 #else
         hBmp = (HBITMAP)LoadImage(NULL, full_path, IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE);
 #endif
@@ -311,74 +388,21 @@ static HBITMAP LoadExternalBmpFile(LauncherState *st, const TCHAR *full_path) {
     return hBmp;
 }
 
-static int ResolveSkinBmpPath(const LauncherState *st, ThemeId theme, const TCHAR *rel_file,
-                              TCHAR *out_path, size_t out_chars) {
-    const TCHAR *tdir = GetThemeFolderName(theme);
-    const TCHAR *roots[4];
-    int r;
-
-    out_path[0] = 0;
-    roots[0] = st->base_dir;
-    roots[1] = _T("\\SDMMC");
-    roots[2] = _T("\\My Flash Disk");
-    roots[3] = _T(".");
-
-    for (r = 0; r < 4; ++r) {
-        if (!roots[r] || !roots[r][0]) continue;
-        if (r == 0 && !st->base_dir[0]) continue;
-        if (_tcscmp(roots[r], _T(".")) == 0) {
-            _sntprintf(out_path, out_chars - 1, _T("Themes\\%s\\%s"), tdir, rel_file);
-        } else {
-            _sntprintf(out_path, out_chars - 1, _T("%s\\Themes\\%s\\%s"), roots[r], tdir, rel_file);
-        }
-        out_path[out_chars - 1] = 0;
-        if (FileExistsT(out_path)) return 1;
-    }
-    out_path[0] = 0;
-    return 0;
+static int ResolveSkinBmpPath(const LauncherState *st, ThemeId theme, const TCHAR *rel_file, TCHAR *out_path, size_t out_chars) {
+    TCHAR rel[MAX_PATH], dir[MAX_PATH];
+    if(!JoinPath(_T("Themes"),GetThemeFolderName(theme),dir,MAX_PATH) || !JoinPath(dir,rel_file,rel,MAX_PATH)) return 0;
+    return ResolveToolPath(st,rel,out_path,out_chars);
 }
 
-static int ResolveAppIconBmpPath(const LauncherState *st, ThemeId theme, const TCHAR *icon_name,
-                                 TCHAR *out_path, size_t out_chars) {
-    const TCHAR *tdir = GetThemeFolderName(theme);
-    const TCHAR *roots[4];
-    TCHAR clean_name[ICON_NAME_LEN];
-    int r;
-
-    out_path[0] = 0;
-    if (!icon_name || !icon_name[0]) return 0;
-
-    _tcsncpy(clean_name, icon_name, ICON_NAME_LEN - 1);
-    clean_name[ICON_NAME_LEN - 1] = 0;
-
-    roots[0] = st->base_dir;
-    roots[1] = _T("\\SDMMC");
-    roots[2] = _T("\\My Flash Disk");
-    roots[3] = _T(".");
-
-    for (r = 0; r < 4; ++r) {
-        if (!roots[r] || !roots[r][0]) continue;
-        if (r == 0 && !st->base_dir[0]) continue;
-
-        if (_tcscmp(roots[r], _T(".")) == 0) {
-            _sntprintf(out_path, out_chars - 1, _T("Themes\\%s\\Icons\\%s.bmp"), tdir, clean_name);
-        } else {
-            _sntprintf(out_path, out_chars - 1, _T("%s\\Themes\\%s\\Icons\\%s.bmp"), roots[r], tdir, clean_name);
-        }
-        out_path[out_chars - 1] = 0;
-        if (FileExistsT(out_path)) return 1;
-
-        if (_tcscmp(roots[r], _T(".")) == 0) {
-            _sntprintf(out_path, out_chars - 1, _T("Icons\\%s.bmp"), clean_name);
-        } else {
-            _sntprintf(out_path, out_chars - 1, _T("%s\\Icons\\%s.bmp"), roots[r], clean_name);
-        }
-        out_path[out_chars - 1] = 0;
-        if (FileExistsT(out_path)) return 1;
+static int ResolveAppIconBmpPath(const LauncherState *st, ThemeId theme, const TCHAR *icon_name, TCHAR *out_path, size_t out_chars) {
+    TCHAR rel[MAX_PATH], dir[MAX_PATH], name[ICON_NAME_LEN+5]; int r;
+    if(!icon_name || !icon_name[0] || _tcslen(icon_name)>=ICON_NAME_LEN) return 0;
+    _tcscpy(name,icon_name);_tcscat(name,_T(".bmp"));
+    for(r=0;r<ROOT_COUNT;r++) {
+        if(JoinPath(_T("Themes"),GetThemeFolderName(theme),dir,MAX_PATH) && JoinPath(dir,_T("Icons"),rel,MAX_PATH) && JoinPath(rel,name,dir,MAX_PATH) && JoinPath(RootAt(st,r),dir,out_path,out_chars) && FileExistsT(out_path)) return 1;
+        if(JoinPath(_T("Icons"),name,rel,MAX_PATH) && JoinPath(RootAt(st,r),rel,out_path,out_chars) && FileExistsT(out_path)) return 1;
     }
-
-    out_path[0] = 0;
-    return 0;
+    out_path[0]=0;return 0;
 }
 
 static const char *wall_keys[THEME_COUNT]={"xp_wallpaper","win7_wallpaper","win8_wallpaper","win11_wallpaper","oneui9_wallpaper","sims_wallpaper"};
@@ -402,14 +426,14 @@ static int SceneFor(ThemeId t,const TCHAR *name) {
     return 0;
 }
 static int CycleWallpaper(LauncherState *st,int dir) {
-    const TCHAR *roots[4]={st->base_dir,_T("\\SDMMC"),_T("\\My Flash Disk"),_T(".")};
+    TCHAR rel[MAX_PATH];
     TCHAR pattern[MAX_PATH], first[MAX_PATH], next[MAX_PATH], path[MAX_PATH];
     TCHAR *cur=st->wallpaper[st->active_theme]; int r;
     WIN32_FIND_DATA fd; HANDLE h; HBITMAP bmp;
     first[0]=next[0]=0;
-    for(r=0;r<4;r++) {
-        if(!roots[r][0]) continue;
-        _sntprintf(pattern,MAX_PATH-1,_T("%s\\Themes\\%s\\wallpaper*.bmp"),roots[r],GetThemeFolderName(st->active_theme)); pattern[MAX_PATH-1]=0;
+    for(r=0;r<ROOT_COUNT;r++) {
+        _sntprintf(rel,MAX_PATH-1,_T("Themes\\%s\\wallpaper*.bmp"),GetThemeFolderName(st->active_theme)); rel[MAX_PATH-1]=0;
+        if(!JoinPath(RootAt(st,r),rel,pattern,MAX_PATH)) continue;
         h=FindFirstFile(pattern,&fd); if(h==INVALID_HANDLE_VALUE) continue;
         do {
             const TCHAR *n=fd.cFileName;
@@ -452,14 +476,14 @@ static void PlaySimsMoodletSound(LauncherState *st) {
 }
 static void StopThemeSound(LauncherState *st) { if(st->play_sound) st->play_sound(NULL,NULL,0); }
 static int CycleAvatar(LauncherState *st,int dir) {
-    const TCHAR *roots[4]={st->base_dir,_T("\\SDMMC"),_T("\\My Flash Disk"),_T(".")};
+    TCHAR rel[MAX_PATH];
     TCHAR pattern[MAX_PATH], first[MAX_PATH], next[MAX_PATH], path[MAX_PATH];
     TCHAR *cur=st->sims_avatar; int r;
     WIN32_FIND_DATA fd; HANDLE h; HBITMAP bmp;
     first[0]=next[0]=0;
-    for(r=0;r<4;r++) {
-        if(!roots[r][0]) continue;
-        _sntprintf(pattern,MAX_PATH-1,_T("%s\\Themes\\%s\\avatar*.bmp"),roots[r],GetThemeFolderName(st->active_theme)); pattern[MAX_PATH-1]=0;
+    for(r=0;r<ROOT_COUNT;r++) {
+        _sntprintf(rel,MAX_PATH-1,_T("Themes\\%s\\avatar*.bmp"),GetThemeFolderName(st->active_theme)); rel[MAX_PATH-1]=0;
+        if(!JoinPath(RootAt(st,r),rel,pattern,MAX_PATH)) continue;
         h=FindFirstFile(pattern,&fd); if(h==INVALID_HANDLE_VALUE) continue;
         do {
             const TCHAR *n=fd.cFileName;
@@ -695,10 +719,11 @@ static void DrawBitmapSkin(HDC hdc, LauncherState *st, HBITMAP hBmp,
     memDC = CreateCompatibleDC(hdc);
     if (!memDC) return;
     oldBmp = (HBITMAP)SelectObject(memDC, hBmp);
+    if(!oldBmp || oldBmp==(HBITMAP)(LONG_PTR)-1) {DeleteDC(memDC);return;}
 
     if (use_colorkey) {
-        if (st) InitDynamicApis(&st->api);
-        if (st && st->api.pfnTransparentImage) {
+        if (st) InitDynamicApis(st);
+        if (!used_trans && st && st->api.pfnTransparentImage) {
             used_trans = st->api.pfnTransparentImage(
                 hdc, x, y, w, h,
                 memDC, 0, 0, bm.bmWidth, bm.bmHeight,
@@ -830,6 +855,7 @@ static int ClampUiScale(int pct) {
 
 static int ClampIconSize(int sz) {
     if (sz <= 16) return 16;
+    if (sz >= 48) return 48;
     if (sz >= 32) return 32;
     return 24;
 }
@@ -844,11 +870,12 @@ static void ComputeDesktopGrid(const LauncherState *st, DesktopGridMetrics *m) {
     int avail_h;
 
     ZeroMemory(m, sizeof(*m));
-    m->work_top = 1;
-    m->work_bottom = SCREEN_H - th;
+    m->work_top = st->active_theme == THEME_WIN8 ? th+1 : 1;
+    m->work_bottom = st->active_theme == THEME_WIN8 ? SCREEN_H : SCREEN_H - th;
     avail_h = m->work_bottom - m->work_top - pad_y;
     if (avail_h < 24) avail_h = 24;
 
+    if(isz==48) {m->cols=4;m->rows=2;m->col_w=avail_w/4;m->row_h=(avail_h-2)/2;m->start_x=pad_x;m->start_y=m->work_top+pad_y;return;}
     m->col_w = isz + ((st->ui_scale_pct * 48) / 100);
     if (m->col_w < 54) m->col_w = 54;
     if (m->col_w > 96) m->col_w = 96;
@@ -896,29 +923,49 @@ static void GetDesktopIconRect(const LauncherState *st, int index, RECT *out_cel
 }
 
 static void AddDefaultSubItems(LauncherEntry *entry, int slot_idx) {
-    if (!entry || entry->has_custom_subs) return;
-
-    entry->sub_count = 0;
-    if (slot_idx == 0) {
-        _tcsncpy(entry->subitems[0].label, _T("Switch Theme"), LABEL_LEN - 1);
-        entry->subitems[0].action_id = 1;
-        _tcsncpy(entry->subitems[1].label, _T("Display & Scale"), LABEL_LEN - 1);
-        entry->subitems[1].action_id = 2;
-        _tcsncpy(entry->subitems[2].label, _T("App Drawer"), LABEL_LEN - 1);
-        entry->subitems[2].action_id = 3;
-        _tcsncpy(entry->subitems[3].label, _T("System & Battery"), LABEL_LEN - 1);
-        entry->subitems[3].action_id = 5;
-        entry->sub_count = 4;
-    } else {
-        TCHAR buf[LABEL_LEN];
-        _sntprintf(buf, LABEL_LEN - 1, _T("Launch Slot %d EXE"), slot_idx + 1);
-        buf[LABEL_LEN - 1] = 0;
-        _tcsncpy(entry->subitems[0].label, buf, LABEL_LEN - 1);
-        _tcsncpy(entry->subitems[0].target_path, entry->target_path, PATH_LEN - 1);
-        entry->subitems[0].action_id = 0;
-        _tcsncpy(entry->subitems[1].label, (slot_idx % 2 == 0) ? _T("System & Battery") : _T("Storage Browser"), LABEL_LEN - 1);
-        entry->subitems[1].action_id = (slot_idx % 2 == 0) ? 5 : 4;
-        entry->sub_count = 2;
+    SubMenuEntry *sub; if (!entry || entry->has_custom_subs) return;
+    ZeroMemory(entry->subitems,sizeof(entry->subitems)); entry->sub_count=0;
+    switch(slot_idx) {
+    case 0:
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Switch Theme")); sub->action_id=1; _tcscpy(sub->target_path,_T(""));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Display & Backlight")); sub->action_id=2; _tcscpy(sub->target_path,_T(""));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("App Drawer")); sub->action_id=3; _tcscpy(sub->target_path,_T(""));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Storage Browser")); sub->action_id=4; _tcscpy(sub->target_path,_T(""));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("System & Power")); sub->action_id=5; _tcscpy(sub->target_path,_T(""));
+        break;
+    case 1:
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("CorePlayer (Skinnable)")); sub->action_id=0; _tcscpy(sub->target_path,_T("Programs\\CorePlayer\\player.exe"));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("YouTube PC Stream")); sub->action_id=6; _tcscpy(sub->target_path,_T(""));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("WinamPAQ Audio")); sub->action_id=0; _tcscpy(sub->target_path,_T("Programs\\WinamPAQ\\AppMain.exe"));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Volume Mixer")); sub->action_id=0; _tcscpy(sub->target_path,_T("Utilities\\VolumeCtrl.exe"));
+        break;
+    case 2:
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Solitaire")); sub->action_id=0; _tcscpy(sub->target_path,_T("Games\\Solitaire\\Solitaire2.exe"));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Browse Games Folder")); sub->action_id=7; _tcscpy(sub->target_path,_T(""));
+        break;
+    case 3:
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Total Commander")); sub->action_id=0; _tcscpy(sub->target_path,_T("Programs\\TotalCommander\\cecmd.exe"));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Notepad")); sub->action_id=0; _tcscpy(sub->target_path,_T("Programs\\Notepad\\notepad.exe"));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Task Manager")); sub->action_id=0; _tcscpy(sub->target_path,_T("Utilities\\ITaskMgr.exe"));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Registry Editor")); sub->action_id=0; _tcscpy(sub->target_path,_T("Utilities\\Regedit.exe"));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("System Info")); sub->action_id=8; _tcscpy(sub->target_path,_T(""));
+        break;
+    case 4:
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Storage Browser")); sub->action_id=4; _tcscpy(sub->target_path,_T(""));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Total Commander")); sub->action_id=0; _tcscpy(sub->target_path,_T("Programs\\TotalCommander\\cecmd.exe"));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("WinCE Explorer")); sub->action_id=0; _tcscpy(sub->target_path,_T("\\Windows\\explorer.exe"));
+        break;
+    case 5:
+        break;
+    case 6:
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Sync Clock via GPS")); sub->action_id=0; _tcscpy(sub->target_path,_T("Utilities\\GPSTimeSync.exe"));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Switch GPS to NMEA")); sub->action_id=0; _tcscpy(sub->target_path,_T("Utilities\\GPSSwitchToNMEA.exe"));
+        break;
+    case 7:
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Display & Backlight")); sub->action_id=2; _tcscpy(sub->target_path,_T(""));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Switch Theme")); sub->action_id=1; _tcscpy(sub->target_path,_T(""));
+        sub=&entry->subitems[entry->sub_count++]; _tcscpy(sub->label,_T("Bind Home Button")); sub->action_id=9; _tcscpy(sub->target_path,_T(""));
+        break;
     }
 }
 
@@ -937,48 +984,48 @@ static void PopulateDefaultCatalog(ThemeId theme, ThemeCatalogData *out_cat) {
     ZeroMemory(out_cat, sizeof(*out_cat));
 
     if (theme == THEME_XP) {
-        SetEntryDefaults(&out_cat->items[0], _T("Start Menu"), _T("Luna 4:3 Shell"), NULL, _T("xp"), RGB(36, 98, 214));
-        SetEntryDefaults(&out_cat->items[1], _T("CorePlayer"), _T("Media Slot 2"), _T("\\SDMMC\\CorePlayer\\PLAYER.EXE"), _T("gps"), RGB(42, 168, 82));
-        SetEntryDefaults(&out_cat->items[2], _T("Games"), _T("Game Sub-Menu"), NULL, _T("games"), RGB(142, 68, 212));
-        SetEntryDefaults(&out_cat->items[3], _T("Tools"), _T("Tool Sub-Menu"), NULL, _T("tools"), RGB(218, 138, 24));
-        SetEntryDefaults(&out_cat->items[4], _T("Explorer"), _T("Device & SD"), _T("\\Windows\\explorer.exe"), _T("files"), RGB(58, 156, 238));
-        SetEntryDefaults(&out_cat->items[5], _T("Slot 6"), _T("Custom Slot 6"), _T("\\SDMMC\\Programs\\App6\\App6.exe"), _T("tools"), RGB(32, 148, 196));
-        SetEntryDefaults(&out_cat->items[6], _T("Slot 7"), _T("Custom Slot 7"), _T("\\SDMMC\\Programs\\App7\\App7.exe"), _T("games"), RGB(184, 72, 138));
-        SetEntryDefaults(&out_cat->items[7], _T("Slot 8"), _T("Custom Slot 8"), _T("\\SDMMC\\Programs\\App8\\App8.exe"), _T("files"), RGB(92, 154, 56));
+        SetEntryDefaults(&out_cat->items[0], _T("Start"), _T("Shell"), NULL, _T("xp"), RGB(36, 98, 214));
+        SetEntryDefaults(&out_cat->items[1], _T("CorePlayer"), _T("Media"), _T("Programs\\CorePlayer\\player.exe"), _T("gps"), RGB(42, 168, 82));
+        SetEntryDefaults(&out_cat->items[2], _T("Games"), _T("Games"), _T("Games\\Solitaire\\Solitaire2.exe"), _T("games"), RGB(142, 68, 212));
+        SetEntryDefaults(&out_cat->items[3], _T("Tools"), _T("Utilities"), _T("Programs\\TotalCommander\\cecmd.exe"), _T("tools"), RGB(218, 138, 24));
+        SetEntryDefaults(&out_cat->items[4], _T("Files"), _T("Storage"), NULL, _T("files"), RGB(58, 156, 238));
+        SetEntryDefaults(&out_cat->items[5], _T("PocketArtist"), _T("Image editor"), _T("Programs\\PocketArtist\\PocketArtist.exe"), _T("tools"), RGB(32, 148, 196));
+        SetEntryDefaults(&out_cat->items[6], _T("GPS & Time"), _T("GPS"), _T("Utilities\\GPSTimeSync.exe"), _T("games"), RGB(184, 72, 138));
+        SetEntryDefaults(&out_cat->items[7], _T("Settings"), _T("Display"), NULL, _T("files"), RGB(92, 154, 56));
     } else if (theme == THEME_WIN7) {
-        SetEntryDefaults(&out_cat->items[0], _T("Aero Orb"), _T("Aero Jump Shell"), NULL, _T("win7"), RGB(28, 156, 232));
-        SetEntryDefaults(&out_cat->items[1], _T("CorePlayer"), _T("Media Slot 2"), _T("\\SDMMC\\CorePlayer\\PLAYER.EXE"), _T("gps"), RGB(24, 184, 152));
-        SetEntryDefaults(&out_cat->items[2], _T("Games"), _T("Game Sub-Menu"), NULL, _T("games"), RGB(132, 92, 242));
-        SetEntryDefaults(&out_cat->items[3], _T("Tools"), _T("Tool Sub-Menu"), NULL, _T("tools"), RGB(236, 156, 36));
-        SetEntryDefaults(&out_cat->items[4], _T("Explorer"), _T("Device & SD"), _T("\\Windows\\explorer.exe"), _T("files"), RGB(58, 156, 238));
-        SetEntryDefaults(&out_cat->items[5], _T("Slot 6"), _T("Custom Slot 6"), _T("\\SDMMC\\Programs\\App6\\App6.exe"), _T("tools"), RGB(44, 168, 212));
-        SetEntryDefaults(&out_cat->items[6], _T("Slot 7"), _T("Custom Slot 7"), _T("\\SDMMC\\Programs\\App7\\App7.exe"), _T("games"), RGB(196, 88, 162));
-        SetEntryDefaults(&out_cat->items[7], _T("Slot 8"), _T("Custom Slot 8"), _T("\\SDMMC\\Programs\\App8\\App8.exe"), _T("files"), RGB(72, 178, 128));
+        SetEntryDefaults(&out_cat->items[0], _T("Start"), _T("Shell"), NULL, _T("win7"), RGB(28, 156, 232));
+        SetEntryDefaults(&out_cat->items[1], _T("CorePlayer"), _T("Media"), _T("Programs\\CorePlayer\\player.exe"), _T("gps"), RGB(24, 184, 152));
+        SetEntryDefaults(&out_cat->items[2], _T("Games"), _T("Games"), _T("Games\\Solitaire\\Solitaire2.exe"), _T("games"), RGB(132, 92, 242));
+        SetEntryDefaults(&out_cat->items[3], _T("Tools"), _T("Utilities"), _T("Programs\\TotalCommander\\cecmd.exe"), _T("tools"), RGB(236, 156, 36));
+        SetEntryDefaults(&out_cat->items[4], _T("Files"), _T("Storage"), NULL, _T("files"), RGB(58, 156, 238));
+        SetEntryDefaults(&out_cat->items[5], _T("PocketArtist"), _T("Image editor"), _T("Programs\\PocketArtist\\PocketArtist.exe"), _T("tools"), RGB(44, 168, 212));
+        SetEntryDefaults(&out_cat->items[6], _T("GPS & Time"), _T("GPS"), _T("Utilities\\GPSTimeSync.exe"), _T("games"), RGB(196, 88, 162));
+        SetEntryDefaults(&out_cat->items[7], _T("Settings"), _T("Display"), NULL, _T("files"), RGB(72, 178, 128));
     } else if (theme == THEME_WIN8) {
-        SetEntryDefaults(&out_cat->items[0], _T("Start Grid"), _T("Metro Live Tiles"), NULL, _T("win8"), RGB(0, 164, 228));
-        SetEntryDefaults(&out_cat->items[1], _T("CorePlayer"), _T("Media Slot 2"), _T("\\SDMMC\\CorePlayer\\PLAYER.EXE"), _T("gps"), RGB(0, 175, 115));
-        SetEntryDefaults(&out_cat->items[2], _T("Games"), _T("Game Sub-Menu"), NULL, _T("games"), RGB(125, 60, 215));
-        SetEntryDefaults(&out_cat->items[3], _T("Tools"), _T("Tool Sub-Menu"), NULL, _T("tools"), RGB(215, 95, 25));
-        SetEntryDefaults(&out_cat->items[4], _T("Explorer"), _T("Device & SD"), _T("\\Windows\\explorer.exe"), _T("files"), RGB(40, 130, 225));
-        SetEntryDefaults(&out_cat->items[5], _T("Slot 6"), _T("Custom Slot 6"), _T("\\SDMMC\\Programs\\App6\\App6.exe"), _T("tools"), RGB(18, 145, 185));
-        SetEntryDefaults(&out_cat->items[6], _T("Slot 7"), _T("Custom Slot 7"), _T("\\SDMMC\\Programs\\App7\\App7.exe"), _T("games"), RGB(165, 55, 145));
-        SetEntryDefaults(&out_cat->items[7], _T("Slot 8"), _T("Custom Slot 8"), _T("\\SDMMC\\Programs\\App8\\App8.exe"), _T("files"), RGB(64, 158, 92));
+        SetEntryDefaults(&out_cat->items[0], _T("Start"), _T("Shell"), NULL, _T("win8"), RGB(0, 164, 228));
+        SetEntryDefaults(&out_cat->items[1], _T("CorePlayer"), _T("Media"), _T("Programs\\CorePlayer\\player.exe"), _T("gps"), RGB(0, 175, 115));
+        SetEntryDefaults(&out_cat->items[2], _T("Games"), _T("Games"), _T("Games\\Solitaire\\Solitaire2.exe"), _T("games"), RGB(125, 60, 215));
+        SetEntryDefaults(&out_cat->items[3], _T("Tools"), _T("Utilities"), _T("Programs\\TotalCommander\\cecmd.exe"), _T("tools"), RGB(215, 95, 25));
+        SetEntryDefaults(&out_cat->items[4], _T("Files"), _T("Storage"), NULL, _T("files"), RGB(40, 130, 225));
+        SetEntryDefaults(&out_cat->items[5], _T("PocketArtist"), _T("Image editor"), _T("Programs\\PocketArtist\\PocketArtist.exe"), _T("tools"), RGB(18, 145, 185));
+        SetEntryDefaults(&out_cat->items[6], _T("GPS & Time"), _T("GPS"), _T("Utilities\\GPSTimeSync.exe"), _T("games"), RGB(165, 55, 145));
+        SetEntryDefaults(&out_cat->items[7], _T("Settings"), _T("Display"), NULL, _T("files"), RGB(64, 158, 92));
     } else {
-        SetEntryDefaults(&out_cat->items[0], _T("Fluent Dock"), _T("Fluent 4:3 Dock"), NULL, _T("win11"), RGB(76, 162, 255));
-        SetEntryDefaults(&out_cat->items[1], _T("CorePlayer"), _T("Media Slot 2"), _T("\\SDMMC\\CorePlayer\\PLAYER.EXE"), _T("gps"), RGB(52, 204, 146));
-        SetEntryDefaults(&out_cat->items[2], _T("Games"), _T("Game Sub-Menu"), NULL, _T("games"), RGB(168, 108, 255));
-        SetEntryDefaults(&out_cat->items[3], _T("Tools"), _T("Tool Sub-Menu"), NULL, _T("tools"), RGB(248, 174, 52));
-        SetEntryDefaults(&out_cat->items[4], _T("Explorer"), _T("Device & SD"), _T("\\Windows\\explorer.exe"), _T("files"), RGB(88, 178, 255));
-        SetEntryDefaults(&out_cat->items[5], _T("Slot 6"), _T("Custom Slot 6"), _T("\\SDMMC\\Programs\\App6\\App6.exe"), _T("tools"), RGB(74, 192, 232));
-        SetEntryDefaults(&out_cat->items[6], _T("Slot 7"), _T("Custom Slot 7"), _T("\\SDMMC\\Programs\\App7\\App7.exe"), _T("games"), RGB(218, 118, 188));
-        SetEntryDefaults(&out_cat->items[7], _T("Slot 8"), _T("Custom Slot 8"), _T("\\SDMMC\\Programs\\App8\\App8.exe"), _T("files"), RGB(104, 206, 144));
+        SetEntryDefaults(&out_cat->items[0], _T("Start"), _T("Shell"), NULL, _T("win11"), RGB(76, 162, 255));
+        SetEntryDefaults(&out_cat->items[1], _T("CorePlayer"), _T("Media"), _T("Programs\\CorePlayer\\player.exe"), _T("gps"), RGB(52, 204, 146));
+        SetEntryDefaults(&out_cat->items[2], _T("Games"), _T("Games"), _T("Games\\Solitaire\\Solitaire2.exe"), _T("games"), RGB(168, 108, 255));
+        SetEntryDefaults(&out_cat->items[3], _T("Tools"), _T("Utilities"), _T("Programs\\TotalCommander\\cecmd.exe"), _T("tools"), RGB(248, 174, 52));
+        SetEntryDefaults(&out_cat->items[4], _T("Files"), _T("Storage"), NULL, _T("files"), RGB(88, 178, 255));
+        SetEntryDefaults(&out_cat->items[5], _T("PocketArtist"), _T("Image editor"), _T("Programs\\PocketArtist\\PocketArtist.exe"), _T("tools"), RGB(74, 192, 232));
+        SetEntryDefaults(&out_cat->items[6], _T("GPS & Time"), _T("GPS"), _T("Utilities\\GPSTimeSync.exe"), _T("games"), RGB(218, 118, 188));
+        SetEntryDefaults(&out_cat->items[7], _T("Settings"), _T("Display"), NULL, _T("files"), RGB(104, 206, 144));
     }
 
     if (theme == THEME_SIMS) {
-        SetEntryDefaults(&out_cat->items[0], _T("Sims"), _T("Life & Play"), NULL, _T("sims"), RGB(40,190,85));
+        SetEntryDefaults(&out_cat->items[0], _T("Start"), _T("Shell"), NULL, _T("sims"), RGB(40,190,85));
     }
     if (theme == THEME_ONEUI9) {
-        SetEntryDefaults(&out_cat->items[0], _T("Apps"), _T("One UI"), NULL, _T("oneui9"), RGB(76,162,255));
+        SetEntryDefaults(&out_cat->items[0], _T("Start"), _T("Shell"), NULL, _T("oneui9"), RGB(76,162,255));
     }
     out_cat->count = MAX_ITEMS;
     for (i = 0; i < MAX_ITEMS; ++i) {
@@ -1097,9 +1144,8 @@ static void ApplyKeyToCatalog(ThemeCatalogData *cat, const char *key_raw, const 
         }
 
         sub = &entry->subitems[sub_idx];
-        sub->action_id = 0;
-
-        if (strcmp(sub_field, "label") == 0) {
+        if (strcmp(sub_field,"action")==0) { int a=atoi(val); if(a>=0&&a<=9) sub->action_id=a; if(sub_idx+1>entry->sub_count) entry->sub_count=sub_idx+1; }
+        else if (strcmp(sub_field, "label") == 0) {
             CopyAsciiToTChar(sub->label, LABEL_LEN, val);
             if (sub_idx + 1 > entry->sub_count) entry->sub_count = sub_idx + 1;
         } else if (strcmp(sub_field, "exe") == 0 || strcmp(sub_field, "path") == 0) {
@@ -1158,38 +1204,17 @@ static void DetectBaseDirectory(LauncherState *st) {
 }
 
 static int ResolveIniPath(const LauncherState *st, TCHAR *out_path, size_t max_chars) {
-    TCHAR cand[MAX_PATH];
-    if (st->base_dir[0]) {
-        _sntprintf(cand, max_chars - 1, _T("%s\\launcher.ini"), st->base_dir);
-        cand[max_chars - 1] = 0;
-        if (FileExistsT(cand)) {
-            _tcsncpy(out_path, cand, max_chars - 1);
-            out_path[max_chars - 1] = 0;
-            return 1;
-        }
+    TCHAR local[MAX_PATH],bak[MAX_PATH];
+    if(PersistentPath(st,_T("launcher.ini"),local,MAX_PATH) && _tcslen(local)+4<MAX_PATH && !FileExistsT(local)) {
+        _tcscpy(bak,local);_tcscat(bak,_T(".bak"));if(FileExistsT(bak)) MoveFile(bak,local);
     }
-    if (FileExistsT(_T("\\SDMMC\\launcher.ini"))) {
-        _tcsncpy(out_path, _T("\\SDMMC\\launcher.ini"), max_chars - 1);
-        out_path[max_chars - 1] = 0;
-        return 1;
-    }
-    if (FileExistsT(_T("\\My Flash Disk\\launcher.ini"))) {
-        _tcsncpy(out_path, _T("\\My Flash Disk\\launcher.ini"), max_chars - 1);
-        out_path[max_chars - 1] = 0;
-        return 1;
-    }
-    if (st->base_dir[0]) {
-        _sntprintf(out_path, max_chars - 1, _T("%s\\launcher.ini"), st->base_dir);
-        out_path[max_chars - 1] = 0;
-    } else {
-        _tcsncpy(out_path, _T("launcher.ini"), max_chars - 1);
-        out_path[max_chars - 1] = 0;
-    }
-    return 0;
+    if(ResolveToolPath(st,_T("launcher.ini"),out_path,max_chars)) return 1;
+    if(!PersistentPath(st,_T("launcher.ini"),out_path,max_chars))out_path[0]=0;return 0;
 }
 
 static void WriteVisualSettings(FILE *f,LauncherState *st) {
     int i; char name[MAX_PATH*2];
+    fprintf(f,"home_key = 0x%02X\r\nhome_event = %d\r\nhome_button = %d\r\nautostart_hotkey = %d\r\n",st->home_key,st->home_event,st->home_button,st->autostart_hotkey);
     fprintf(f,"sims_moodlet = %d\r\nsound_enabled = %d\r\n",st->sims_moodlet,st->sound_enabled);
 #ifdef UNICODE
     if(WideCharToMultiByte(CP_ACP,0,st->sims_avatar,-1,name,sizeof(name),NULL,NULL)) fprintf(f,"sims_avatar = %s\r\n",name);
@@ -1206,7 +1231,14 @@ static void WriteVisualSettings(FILE *f,LauncherState *st) {
         fprintf(f,"%s = %s\r\n",wall_keys[i],name);
     }
 }
-static void SaveSettingsToIni(LauncherState *st) {
+static int CommitFile(const TCHAR *tmp,const TCHAR *dest) {
+    TCHAR bak[MAX_PATH]; if(_tcslen(dest)+4>=MAX_PATH) return 0;
+    _tcscpy(bak,dest); _tcscat(bak,_T(".bak"));
+    if(FileExistsT(dest)) { DeleteFile(bak); if(!MoveFile(dest,bak)) return 0; }
+    if(!MoveFile(tmp,dest)) { if(FileExistsT(bak)) MoveFile(bak,dest); return 0; }
+    DeleteFile(bak); return 1;
+}
+static int SaveSettingsToIni(LauncherState *st) {
     TCHAR ini_tpath[MAX_PATH];
     char ini_path_a[MAX_PATH * 2];
     char font_a[FONT_NAME_LEN * 2];
@@ -1221,14 +1253,14 @@ static void SaveSettingsToIni(LauncherState *st) {
                             (st->active_theme == THEME_WIN7) ? "win7" :
                             (st->active_theme == THEME_WIN8) ? "win8" : (st->active_theme == THEME_SIMS ? "sims" : (st->active_theme == THEME_ONEUI9 ? "oneui9" : "win11"));
 
-    ResolveIniPath(st, ini_tpath, MAX_PATH);
+    if(!PersistentPath(st,_T("launcher.ini"),ini_tpath,MAX_PATH) || _tcslen(ini_tpath)+4>=MAX_PATH) return 0;
     _sntprintf(tmp_tpath, MAX_PATH - 1, _T("%s.tmp"), ini_tpath);
     tmp_tpath[MAX_PATH - 1] = 0;
 
 #ifdef UNICODE
-    WideCharToMultiByte(CP_ACP, 0, ini_tpath, -1, ini_path_a, sizeof(ini_path_a), NULL, NULL);
-    WideCharToMultiByte(CP_ACP, 0, tmp_tpath, -1, tmp_path_a, sizeof(tmp_path_a), NULL, NULL);
-    WideCharToMultiByte(CP_ACP, 0, st->font_face, -1, font_a, sizeof(font_a), NULL, NULL);
+    if(!WideCharToMultiByte(CP_ACP, 0, ini_tpath, -1, ini_path_a, sizeof(ini_path_a), NULL, NULL) ||
+       !WideCharToMultiByte(CP_ACP, 0, tmp_tpath, -1, tmp_path_a, sizeof(tmp_path_a), NULL, NULL) ||
+       !WideCharToMultiByte(CP_ACP, 0, st->font_face, -1, font_a, sizeof(font_a), NULL, NULL)) return 0;
 #else
     strncpy(ini_path_a, ini_tpath, sizeof(ini_path_a) - 1); ini_path_a[sizeof(ini_path_a) - 1] = '\0';
     strncpy(tmp_path_a, tmp_tpath, sizeof(tmp_path_a) - 1); tmp_path_a[sizeof(tmp_path_a) - 1] = '\0';
@@ -1236,21 +1268,24 @@ static void SaveSettingsToIni(LauncherState *st) {
 #endif
 
     fp_in = fopen(ini_path_a, "rb");
+    if(!fp_in) {TCHAR source[MAX_PATH];char a[MAX_PATH*2];if(ResolveIniPath(st,source,MAX_PATH)) {
+#ifdef UNICODE
+        if(WideCharToMultiByte(CP_ACP,0,source,-1,a,sizeof(a),NULL,NULL)) fp_in=fopen(a,"rb");
+#else
+        fp_in=fopen(source,"rb"); (void)a;
+#endif
+    }}
     fp_out = fopen(tmp_path_a, "wb");
     if (!fp_out) {
         if (fp_in) fclose(fp_in);
-        return;
+        return 0;
     }
 
     if (!fp_in) {
         fprintf(fp_out, "[settings]\r\ntheme = %s\r\nui_scale = %d\r\ntaskbar_height = %d\r\nicon_size = %d\r\nfont_name = %s\r\nfont_size = %d\r\n",
                 theme_tag, st->ui_scale_pct, st->taskbar_height, st->icon_size, font_a, st->font_pt);
         WriteVisualSettings(fp_out,st);
-        fclose(fp_out);
-        DeleteFile(ini_tpath);
-        MoveFile(tmp_tpath, ini_tpath);
-        st->ini_loaded = 1;
-        return;
+        {int bad=ferror(fp_out); if(fclose(fp_out)) bad=1; if(!bad && CommitFile(tmp_tpath,ini_tpath)) {st->ini_loaded=1;return 1;} DeleteFile(tmp_tpath);return 0;}
     }
 
     while (fgets(line, sizeof(line), fp_in) != NULL) {
@@ -1287,7 +1322,7 @@ static void SaveSettingsToIni(LauncherState *st) {
                 *eq = '\0';
                 strncpy(k, s, sizeof(k) - 1); k[sizeof(k) - 1] = '\0';
                 TrimAsciiInPlace(k); ToLowerAsciiInPlace(k);
-                { int i; for(i=0;i<THEME_COUNT;i++) if(!strcmp(k,wall_keys[i])) break; if(i<THEME_COUNT || !strcmp(k,"quality_level") || !strcmp(k,"sims_moodlet") || !strcmp(k,"sims_avatar") || !strcmp(k,"sound_enabled")) continue; }
+                { int i; for(i=0;i<THEME_COUNT;i++) if(!strcmp(k,wall_keys[i])) break; if(i<THEME_COUNT || !strcmp(k,"quality_level") || !strcmp(k,"sims_moodlet") || !strcmp(k,"sims_avatar") || !strcmp(k,"sound_enabled") || !strcmp(k,"home_key") || !strcmp(k,"home_event") || !strcmp(k,"home_button") || !strcmp(k,"autostart_hotkey")) continue; }
                 if (strcmp(k, "theme") == 0) {
                     fprintf(fp_out, "theme = %s\r\n", theme_tag); wrote_theme = 1; continue;
                 }
@@ -1313,10 +1348,7 @@ static void SaveSettingsToIni(LauncherState *st) {
         if (!wrote_icon)  fprintf(fp_out, "icon_size = %d\r\n", st->icon_size);
     }
 
-    fclose(fp_in);
-    fclose(fp_out);
-    DeleteFile(ini_tpath);
-    MoveFile(tmp_tpath, ini_tpath);
+    {int bad=ferror(fp_in)||ferror(fp_out); fclose(fp_in); if(fclose(fp_out)) bad=1; if(bad || !CommitFile(tmp_tpath,ini_tpath)) {DeleteFile(tmp_tpath);return 0;} return 1;}
 }
 
 static void LoadLauncherIniIfPresent(LauncherState *st) {
@@ -1328,12 +1360,13 @@ static void LoadLauncherIniIfPresent(LauncherState *st) {
     int found_any = 0;
     int t;
 
+    st->home_key=0x5B; st->home_event=1; st->home_button=1; st->autostart_hotkey=0;
     st->quality_level=1; st->sound_enabled=1; st->sims_moodlet=0; _tcscpy(st->sims_avatar,_T("avatar_alex.bmp"));
     for(t=0;t<THEME_COUNT;t++) _tcscpy(st->wallpaper[t],_T("wallpaper.bmp"));
     st->active_theme = THEME_XP;
     st->ui_scale_pct = 100;
     st->taskbar_height = DEFAULT_TASKBAR_H;
-    st->icon_size = 24;
+    st->icon_size = 48;
     st->font_pt = 8;
     _tcsncpy(st->font_face, _T("Tahoma"), FONT_NAME_LEN - 1);
     st->font_face[FONT_NAME_LEN - 1] = 0;
@@ -1345,7 +1378,7 @@ static void LoadLauncherIniIfPresent(LauncherState *st) {
 
     ResolveIniPath(st, ini_tpath, MAX_PATH);
 #ifdef UNICODE
-    WideCharToMultiByte(CP_ACP, 0, ini_tpath, -1, ini_path_a, sizeof(ini_path_a), NULL, NULL);
+    if(!WideCharToMultiByte(CP_ACP, 0, ini_tpath, -1, ini_path_a, sizeof(ini_path_a), NULL, NULL)) return;
 #else
     strncpy(ini_path_a, ini_tpath, sizeof(ini_path_a) - 1);
     ini_path_a[sizeof(ini_path_a) - 1] = '\0';
@@ -1388,6 +1421,10 @@ static void LoadLauncherIniIfPresent(LauncherState *st) {
                     for(wi=0;wi<THEME_COUNT;wi++) if(!strcmp(kl,wall_keys[wi])) break;
                     if(wi<THEME_COUNT) { TCHAR n[MAX_PATH]; CopyAsciiToTChar(n,MAX_PATH,v); if(ValidWallpaper(n)) _tcscpy(st->wallpaper[wi],n); }
                     else if(!strcmp(kl,"sims_moodlet")) { int m=atoi(v); if(m>=0&&m<5) st->sims_moodlet=m; }
+                    else if(!strcmp(kl,"home_key")) { long k=strtol(v,NULL,0); if(k>=8&&k<255) st->home_key=(int)k; }
+                    else if(!strcmp(kl,"home_event")) st->home_event=atoi(v)!=0;
+                    else if(!strcmp(kl,"home_button")) st->home_button=atoi(v)!=0;
+                    else if(!strcmp(kl,"autostart_hotkey")) st->autostart_hotkey=atoi(v)!=0;
                     else if(!strcmp(kl,"sound_enabled")) st->sound_enabled=atoi(v)!=0;
                     else if(!strcmp(kl,"sims_avatar")) { TCHAR n[MAX_PATH]; CopyAsciiToTChar(n,MAX_PATH,v); if(ValidAvatar(n)) _tcscpy(st->sims_avatar,n); }
                     else if(!strcmp(kl,"quality_level")) { int q=atoi(v); if(q>=0&&q<=2) st->quality_level=q; }
@@ -1425,62 +1462,206 @@ static void LoadLauncherIniIfPresent(LauncherState *st) {
     }
 }
 
+static void SyncHomeTimer(LauncherState *st, HWND hwnd);
+static void FreeBrowser(LauncherState *st) {
+    if(st->browser_entries) HeapFree(GetProcessHeap(),0,st->browser_entries);
+    st->browser_entries=NULL; st->browser_count=0;
+}
+static int BrowserCompare(const void *a,const void *b) {
+    const BrowserEntry *x=(const BrowserEntry*)a,*y=(const BrowserEntry*)b;
+    if(x->directory!=y->directory) return y->directory-x->directory;
+    return _tcsicmp(x->name,y->name);
+}
+static void ScanBrowser(LauncherState *st,const TCHAR *dir) {
+    WIN32_FIND_DATA fd; HANDLE h; TCHAR pattern[MAX_PATH], local[MAX_PATH];
+    if(!dir || !dir[0] || _tcslen(dir)>=MAX_PATH) return;
+    _tcscpy(local,dir); FreeBrowser(st); st->modal_scroll=0; st->browser_truncated=0;
+    _tcscpy(st->browser_dir,local);
+    if(!JoinPath(local,_T("*"),pattern,MAX_PATH)) return;
+    h=FindFirstFile(pattern,&fd); if(h==INVALID_HANDLE_VALUE) return;
+    st->browser_entries=(BrowserEntry*)HeapAlloc(GetProcessHeap(),0,BROWSER_LIMIT*sizeof(BrowserEntry));
+    if(!st->browser_entries) {FindClose(h);return;}
+    do {
+        BrowserEntry *e;
+        if(!_tcscmp(fd.cFileName,_T(".")) || !_tcscmp(fd.cFileName,_T(".."))) continue;
+        if(st->browser_count==BROWSER_LIMIT) {st->browser_truncated=1;break;}
+        e=&st->browser_entries[st->browser_count++]; _tcscpy(e->name,fd.cFileName);
+        e->directory=(fd.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0;
+    } while(FindNextFile(h,&fd)); FindClose(h);
+    qsort(st->browser_entries,st->browser_count,sizeof(BrowserEntry),BrowserCompare);
+}
+static void BrowserParent(LauncherState *st) {
+    TCHAR path[MAX_PATH],*p; _tcscpy(path,st->browser_dir);
+    p=_tcsrchr(path,_T('\\')); if(p && p!=path) {if(p==path+2 && path[1]==_T(':')) p[1]=0; else *p=0;} else if(p==path) path[1]=0; else return;
+    ScanBrowser(st,path);
+}
+static int BrowserRows(int top,int bottom) {int n=(bottom-top-66)/20;return n>0?n:1;}
+static void BrowseGames(LauncherState *st) {
+    int i;TCHAR path[MAX_PATH];DWORD a;
+    for(i=0;i<ROOT_COUNT;i++) if(JoinPath(RootAt(st,i),_T("Games"),path,MAX_PATH)) { a=GetFileAttributes(path); if(a!=0xFFFFFFFF && (a&FILE_ATTRIBUTE_DIRECTORY)) {ScanBrowser(st,path);return;} }
+}
 static void OpenThemedModal(LauncherState *st, HWND hwnd, ModalType m) {
+    if(m!=MODAL_FILE_BROWSER) FreeBrowser(st);
+    st->menu_open=st->submenu_open=0;
     st->active_modal = m;
     st->modal_scroll = 0;
     st->dragging_win = 0;
     st->win_maximized = 0;
     st->win_minimized = 0;
 
+    if(m==MODAL_FILE_BROWSER) ScanBrowser(st,st->base_dir[0]?st->base_dir:_T("\\Storage Card"));
     if (m == MODAL_THEME_PICKER) {
         SetRect(&st->win_rect, 44, 18, SCREEN_W - 44, SCREEN_H - st->taskbar_height - 10);
         st->selected_index = (int)st->active_theme;
     } else if (m == MODAL_DISPLAY_SETTINGS) {
-        SetRect(&st->win_rect, 24, 4, SCREEN_W - 24, SCREEN_H - MAX_TASKBAR_H - 4);
+        SetRect(&st->win_rect, 8, 2, SCREEN_W - 8, SCREEN_H - st->taskbar_height - 2);
     } else if (m == MODAL_FILE_BROWSER) {
-        SetRect(&st->win_rect, 24, 14, SCREEN_W - 24, SCREEN_H - st->taskbar_height - 8);
+        SetRect(&st->win_rect, 5, 2, SCREEN_W - 5, SCREEN_H - st->taskbar_height - 2);
     } else if (m == MODAL_SYS_STATUS) {
         SetRect(&st->win_rect, 28, 16, SCREEN_W - 28, SCREEN_H - st->taskbar_height - 8);
     } else {
         SetRect(&st->win_rect, 26, 14, SCREEN_W - 26, SCREEN_H - st->taskbar_height - 8);
     }
+    if(st->active_theme==THEME_WIN8) {st->win_rect.top=st->taskbar_height+2;st->win_rect.bottom=SCREEN_H-2;}
     st->win_restore_rect = st->win_rect;
+    SyncHomeTimer(st,hwnd);
     InvalidateRect(hwnd, NULL, FALSE);
 }
 
-static void LaunchExternalProgram(LauncherState *st, HWND hwnd, const TCHAR *exe_path) {
-    PROCESS_INFORMATION pi;
+static int ProtectedExe(const TCHAR *path) {
+    static const TCHAR *names[]={_T("explorer.exe"),_T("ST.exe"),_T("gwes.exe"),_T("device.exe"),_T("filesys.exe"),_T("nk.exe"),_T("services.exe"),_T("rapisrv.exe"),_T("repllog.exe"),_T("BlueSoleil.exe"),_T("MioAlert.exe"),_T("C710_Windows_Launcher.exe"),_T("TaskbarShow.exe"),_T("HotKey1.2.exe"),_T("Off.exe"),_T("Restart.exe")};
+    const TCHAR *n=path,*p;unsigned i;
+    for(p=path;*p;p++) if(*p==_T('\\')||*p==_T('/')) n=p+1;
+    for(i=0;i<sizeof(names)/sizeof(names[0]);i++) if(!_tcsicmp(n,names[i])) return 1;
+    return 0;
+}
+static void FinishChild(LauncherState *st,HWND hwnd) {
+    if(st->child_process) CloseHandle(st->child_process);
+    st->child_process=NULL;st->child_terminating=0;st->suspended_for_child=0;
+    st->menu_open=st->submenu_open=0;st->active_modal=MODAL_NONE;
+    SyncHomeTimer(st,hwnd);ShowWindow(hwnd,SW_SHOW);SetForegroundWindow(hwnd);InvalidateRect(hwnd,NULL,FALSE);
+}
+static int SpawnProgram(LauncherState *st,HWND hwnd,const TCHAR *exe,const TCHAR *arg,int detached,int quiet) {
+    PROCESS_INFORMATION pi; TCHAR path[MAX_PATH],cmd[MAX_PATH*2+8]; BOOL ok;
+#ifndef _WIN32_WCE
     STARTUPINFO si;
-    BOOL ok;
-
-    if (!exe_path || !exe_path[0]) {
-        st->menu_open = !st->menu_open;
-        st->submenu_open = 0;
-        InvalidateRect(hwnd, NULL, FALSE);
+#endif
+    if(st->child_process) return 0;
+    if(!ResolveToolPath(st,exe,path,MAX_PATH)) { if(!quiet) MessageBox(hwnd,exe,_T("Executable not found"),MB_OK|MB_ICONEXCLAMATION); return 0; }
+    if(ProtectedExe(path)) detached=1;
+#ifdef _WIN32_WCE
+    if(!_tcsnicmp(path,_T("\\Windows\\"),9)) detached=1;
+#endif
+    {TCHAR self[MAX_PATH];const TCHAR *n=_tcsrchr(path,_T('\\')); DWORD len=GetModuleFileName(NULL,self,MAX_PATH);
+      if(!_tcsicmp(n?n+1:path,_T("C710_Windows_Launcher.exe")) || (len && len<MAX_PATH && !_tcsicmp(self,path))) {
+          if(!quiet) MessageBox(hwnd,_T("The launcher is already running."),_T("Protected process"),MB_OK);return 0;
+      }}
+    cmd[0]=0;
+#ifdef _WIN32_WCE
+    if(arg) {_sntprintf(cmd,sizeof(cmd)/sizeof(cmd[0])-1,_T("\"%s\""),arg);cmd[sizeof(cmd)/sizeof(cmd[0])-1]=0;}
+#else
+    _sntprintf(cmd,sizeof(cmd)/sizeof(cmd[0])-1,_T("\"%s\" %s%s%s"),path,arg?_T("\""):_T(""),arg?arg:_T(""),arg?_T("\""):_T(""));cmd[sizeof(cmd)/sizeof(cmd[0])-1]=0;
+    ZeroMemory(&si,sizeof(si));si.cb=sizeof(si);
+#endif
+    StopThemeSound(st); FreeThemeBitmaps(st); ZeroMemory(&pi,sizeof(pi));
+#ifdef _WIN32_WCE
+    ok=CreateProcessW(path,arg?cmd:NULL,NULL,NULL,FALSE,0,NULL,NULL,NULL,&pi);
+#else
+    ok=CreateProcess(path,cmd,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi);
+#endif
+    if(!ok) { if(!quiet) { TCHAR msg[MAX_PATH+48]; _sntprintf(msg,MAX_PATH+47,_T("Error %lu: %s"),GetLastError(),path);msg[MAX_PATH+47]=0;MessageBox(hwnd,msg,_T("Launch failed"),MB_OK|MB_ICONEXCLAMATION);} InvalidateRect(hwnd,NULL,FALSE);return 0; }
+    if(pi.hThread) CloseHandle(pi.hThread);
+    FreeBrowser(st);st->active_modal=MODAL_NONE;st->menu_open=st->submenu_open=0;
+    if(detached) {if(pi.hProcess) CloseHandle(pi.hProcess);SyncHomeTimer(st,hwnd);InvalidateRect(hwnd,NULL,FALSE);}
+    else {st->child_process=pi.hProcess;st->suspended_for_child=1;st->child_terminating=0;ShowWindow(hwnd,SW_HIDE);SyncHomeTimer(st,hwnd);}
+    return 1;
+}
+static void LaunchExternalProgram(LauncherState *st, HWND hwnd, const TCHAR *exe_path) {
+    if(exe_path && exe_path[0]) SpawnProgram(st,hwnd,exe_path,NULL,0,0);
+}
+static void LaunchFallback(LauncherState *st,HWND hwnd,const TCHAR *a,const TCHAR *b) {
+    TCHAR p[MAX_PATH]; LaunchExternalProgram(st,hwnd,ResolveToolPath(st,a,p,MAX_PATH)?a:b);
+}
+static void LaunchStream(LauncherState *st,HWND hwnd) {
+    TCHAR path[MAX_PATH];
+    if(!ResolveToolPath(st,_T("Music\\YouTube_Live.m3u"),path,MAX_PATH) && !ResolveToolPath(st,_T("Music\\Mio_Peer.m3u"),path,MAX_PATH)) {MessageBox(hwnd,_T("Put a working PC stream playlist in Music."),_T("Playlist missing"),MB_OK);return;}
+    SpawnProgram(st,hwnd,_T("Programs\\CorePlayer\\player.exe"),path,0,0);
+}
+static void LoadHomeKey(LauncherState *st) {
+    TCHAR p[MAX_PATH];HANDLE h;char b[32];DWORD n=0;long k;
+    if(!PersistentPath(st,_T("launcher_key.txt"),p,MAX_PATH) || !FileExistsT(p)) {
+        if(!FileExistsT(_T("\\Storage Card\\launcher_key.txt"))) return;
+        _tcscpy(p,_T("\\Storage Card\\launcher_key.txt"));
+    }
+    h=CreateFile(p,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);if(h==INVALID_HANDLE_VALUE)return;
+    if(ReadFile(h,b,sizeof(b)-1,&n,NULL)) {b[n]=0;k=strtol(b,NULL,0);if(k>=8&&k<255)st->home_key=(int)k;}CloseHandle(h);
+}
+static int SaveHomeKey(LauncherState *st) {
+    TCHAR p[MAX_PATH],tmp[MAX_PATH];HANDLE h;char b[32];DWORD n,len;int attempt;
+    sprintf(b,"0x%02X\r\n",st->home_key);len=(DWORD)strlen(b);
+    for(attempt=0;attempt<2;attempt++) {
+        if(attempt==0) {if(!PersistentPath(st,_T("launcher_key.txt"),p,MAX_PATH)) continue;} else _tcscpy(p,_T("\\Storage Card\\launcher_key.txt"));
+        if(_tcslen(p)+4>=MAX_PATH)continue;_tcscpy(tmp,p);_tcscat(tmp,_T(".tmp"));
+        h=CreateFile(tmp,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);if(h==INVALID_HANDLE_VALUE)continue;
+        n=0; if(!WriteFile(h,b,len,&n,NULL))n=0;CloseHandle(h);
+        if(n==len && CommitFile(tmp,p))return 1;DeleteFile(tmp);
+    }return 0;
+}
+static void SyncHomeTimer(LauncherState *st, HWND hwnd) {
+    int i,need=st->child_process!=NULL || (st->active_modal==MODAL_KEY_LEARN&&!st->win_minimized);
+    if(need && !st->home_polling) {
+        if(st->home_event_handle) WaitForSingleObject(st->home_event_handle,0);
+        for(i=8;i<255;i++)st->keyprev[i]=st->async_key && (st->async_key(i)&0x8000)?1:0;
+        st->learn_ready=0;st->home_polling=SetTimer(hwnd,TIMER_HOME_ID,40,NULL)!=0;
+    } else if(!need && st->home_polling) {KillTimer(hwnd,TIMER_HOME_ID);st->home_polling=0;}
+}
+static void LearnKey(LauncherState *st,HWND hwnd,int k) {
+    if(k) {st->home_key=k;st->home_button=1;st->home_event=0;}
+    else {st->home_event=1;st->home_button=0;}
+    if(!SaveHomeKey(st)) MessageBox(hwnd,_T("Could not save key file. Check storage."),_T("Home button"),MB_OK);
+    if(!SaveSettingsToIni(st)) MessageBox(hwnd,_T("Home mode could not be saved to launcher.ini."),_T("Home button"),MB_OK);
+    st->active_modal=MODAL_SYS_STATUS;SyncHomeTimer(st,hwnd);InvalidateRect(hwnd,NULL,FALSE);
+}
+static void PollHome(LauncherState *st,HWND hwnd) {
+    int ev=0,down,k,edge=0;
+    if(st->child_process && WaitForSingleObject(st->child_process,0)==WAIT_OBJECT_0) {FinishChild(st,hwnd);return;}
+    if(st->home_event_handle) ev=WaitForSingleObject(st->home_event_handle,0)==WAIT_OBJECT_0;
+    if(st->active_modal==MODAL_KEY_LEARN && !st->child_process) {
+        if(!st->learn_ready) {st->learn_ready=1;return;}
+        if(ev) {LearnKey(st,hwnd,0);return;}
+        if(st->async_key)for(k=8;k<255;k++) {down=(st->async_key(k)&0x8000)!=0;if(down&&!st->keyprev[k]&&!edge)edge=k;st->keyprev[k]=(unsigned char)down;}
+        if(edge)LearnKey(st,hwnd,edge);
         return;
     }
-
-    FreeThemeBitmaps(st);
-    st->suspended_for_child = 1;
-
-    ZeroMemory(&si, sizeof(si));
-    si.cb = sizeof(si);
-    ZeroMemory(&pi, sizeof(pi));
-
-    ok = CreateProcess(exe_path, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
-    if (ok) {
-        st->child_process = pi.hProcess;
-        if (pi.hThread) CloseHandle(pi.hThread);
-        _tcsncpy(st->last_status, _T("Launched EXE"), 127);
-        st->last_status[127] = 0;
-    } else {
-        st->suspended_for_child = 0;
-        /* Decorative pulse disabled: event-driven rendering. */
-        _tcsncpy(st->last_status, _T("Missing EXE -> Files"), 127);
-        st->last_status[127] = 0;
-        OpenThemedModal(st, hwnd, MODAL_FILE_BROWSER);
+    if(st->child_process && st->home_button && st->async_key) {k=st->home_key;down=(st->async_key(k)&0x8000)!=0;edge=down&&!st->keyprev[k];st->keyprev[k]=(unsigned char)down;}
+    if(st->child_process && !st->child_terminating && (edge || (ev&&st->home_event))) {
+        if(TerminateProcess(st->child_process,0))st->child_terminating=1;
+        else MessageBeep(0);
     }
-    InvalidateRect(hwnd, NULL, FALSE);
+}
+static void ToggleMute(LauncherState *st,HWND hwnd) {
+    HMODULE h;
+#ifdef _WIN32_WCE
+    h=LoadLibrary(_T("coredll.dll"));
+#else
+    h=LoadLibrary(_T("winmm.dll"));
+#endif
+    if(h) {
+#ifdef _WIN32_WCE
+        PFN_WAVE_GET get=(PFN_WAVE_GET)GetProcAddress(h,_T("waveOutGetVolume"));PFN_WAVE_SET set=(PFN_WAVE_SET)GetProcAddress(h,_T("waveOutSetVolume"));
+#else
+        PFN_WAVE_GET get=(PFN_WAVE_GET)GetProcAddress(h,"waveOutGetVolume");PFN_WAVE_SET set=(PFN_WAVE_SET)GetProcAddress(h,"waveOutSetVolume");
+#endif
+        DWORD vol; if(get && set && get(0,&vol)==0) {if(st->muted) {if(set(0,st->saved_volume)==0)st->muted=0;} else {if(set(0,0)==0){st->saved_volume=vol;st->muted=1;}}}
+        else {FreeLibrary(h);LaunchExternalProgram(st,hwnd,_T("Utilities\\VolumeCtrl.exe"));return;}
+        FreeLibrary(h);
+    } else {LaunchExternalProgram(st,hwnd,_T("Utilities\\VolumeCtrl.exe"));return;}
+    InvalidateRect(hwnd,NULL,FALSE);
+}
+static void PowerAction(LauncherState *st,HWND hwnd,int action) {
+    if(action==0) SpawnProgram(st,hwnd,_T("Utilities\\Off.exe"),NULL,1,0);
+    else if(action==1) {if(MessageBox(hwnd,_T("Restart the Mio now?"),_T("Restart"),MB_YESNO|MB_ICONQUESTION)==IDYES)SpawnProgram(st,hwnd,_T("Utilities\\Restart.exe"),NULL,1,0);}
+    else {SpawnProgram(st,hwnd,_T("Utilities\\TaskbarShow.exe"),NULL,1,1);if(SpawnProgram(st,hwnd,_T("\\Windows\\explorer.exe"),NULL,1,0))DestroyWindow(hwnd);}
 }
 
 static void QueryBatteryPercentString(TCHAR *out_buf, size_t max_chars) {
@@ -1499,7 +1680,7 @@ static void QueryBatteryPercentString(TCHAR *out_buf, size_t max_chars) {
     if (pct >= 0) {
         _sntprintf(out_buf, max_chars - 1, _T("%d%%"), pct);
     } else {
-        _tcsncpy(out_buf, _T("AC/OK"), max_chars - 1);
+        _tcsncpy(out_buf, _T("?"), max_chars - 1);
     }
     out_buf[max_chars - 1] = 0;
 }
@@ -1541,6 +1722,12 @@ static void GetWindowCaptionButtons(RECT win_r, int title_h, RECT *rc_min, RECT 
     *rc_min   = (RECT){ rc_max->left - bw - 2, y, rc_max->left - 2, y + bh };
 }
 
+static void CompactButton(HDC hdc,LauncherState *st,RECT r,const TCHAR *label) {
+    DrawSkinOrGradientButton(hdc,st,st->skin.hBtnNormal,r,label,0,RGB(76,94,132),RGB(54,68,98),RGB(36,46,68),RGB(255,255,255));
+}
+static RECT SplitRect(int left,int right,int y,int h,int i,int count) {
+    RECT r;int w=right-left;SetRect(&r,left+w*i/count+1,y,right-w*(count-i-1)/count-1,y+h);return r;
+}
 static void DrawThemedWindowFrame(HDC hdc, LauncherState *st, const TCHAR *title) {
     RECT r = st->win_rect;
     int title_h = (st->ui_scale_pct > 100) ? 18 : 16;
@@ -1651,7 +1838,7 @@ static void DrawThemedWindowFrame(HDC hdc, LauncherState *st, const TCHAR *title
 
         _sntprintf(b_scale, 47, _T("Scale: %d%% [85/100/125]"), st->ui_scale_pct);
         _sntprintf(b_bar, 47, _T("Taskbar: %dpx [18..28px]"), st->taskbar_height);
-        _sntprintf(b_icon, 47, _T("Icons: %dx%d [16/24/32]"), st->icon_size, st->icon_size);
+        _sntprintf(b_icon, 47, _T("Icons: %dx%d [16/24/32/48]"), st->icon_size, st->icon_size);
 
         DrawSkinOrGradientButton(hdc, st, st->skin.hBtnNormal, r_scale, b_scale, 0,
                                  RGB(76, 94, 132), RGB(54, 68, 98), RGB(36, 46, 68), RGB(255, 255, 255));
@@ -1664,52 +1851,56 @@ static void DrawThemedWindowFrame(HDC hdc, LauncherState *st, const TCHAR *title
           RECT q={body.left+6,body.top+116,body.right-6,body.top+136};
           const TCHAR *qs[]={_T("Quality: Performance"),_T("Quality: Optimized"),_T("Quality: Ultra")};
           SetTextColor(hdc,RGB(245,194,66));
-          DrawEllipsizedText(hdc,body.left+8,body.top+77,body.right-body.left-16,st->wallpaper[st->active_theme]);
+
           DrawSkinOrGradientButton(hdc,st,st->skin.hBtnNormal,prev,_T("< Prev"),0,RGB(76,94,132),RGB(54,68,98),RGB(36,46,68),RGB(255,255,255));
           DrawSkinOrGradientButton(hdc,st,st->skin.hBtnNormal,next,_T("Next >"),0,RGB(76,94,132),RGB(54,68,98),RGB(36,46,68),RGB(255,255,255));
           DrawSkinOrGradientButton(hdc,st,st->skin.hBtnNormal,q,qs[st->quality_level],0,RGB(76,94,132),RGB(54,68,98),RGB(36,46,68),RGB(255,255,255)); }
-        DrawSkinOrGradientButton(hdc, st, st->skin.hBtnPressed, r_save, _T("Save to launcher.ini"), 0,
+        r_save.right=(body.left+body.right)/2-2;
+        CompactButton(hdc,st,SplitRect(body.left+4,body.right-4,body.top+138,20,1,2),_T("Brightness"));
+        CompactButton(hdc,st,SplitRect(body.left+4,body.right-4,body.top+76,17,0,2),_T("Theme"));
+        CompactButton(hdc,st,SplitRect(body.left+4,body.right-4,body.top+76,17,1,2),_T("Bind Home"));
+        DrawSkinOrGradientButton(hdc, st, st->skin.hBtnPressed, r_save, _T("Save"), 0,
                                  RGB(54, 152, 92), RGB(36, 118, 68), RGB(22, 84, 46), RGB(255, 255, 255));
     } else if (st->active_modal == MODAL_FILE_BROWSER) {
-        const TCHAR *entries[4] = {
-            _T("[DIR] \\SDMMC\\CorePlayer\\"),
-            _T("[DIR] \\SDMMC\\Games\\"),
-            _T("[DIR] \\SDMMC\\Tools\\"),
-            _T("[CFG] launcher.ini")
-        };
-        int i;
-        COLORREF fg = (st->active_theme == THEME_XP || st->active_theme == THEME_WIN7) ? RGB(18, 26, 42) : RGB(232, 240, 255);
-        SetTextColor(hdc, fg);
-        for (i = 0; i < 4; ++i) {
-            int yy = body.top + 6 + i * 19;
-            if (yy + 14 > body.bottom) break;
-            DrawEllipsizedText(hdc, body.left + 8, yy, (body.right - body.left) - 14, entries[i]);
+        const TCHAR *jumps[]={_T("WinLauncher"),_T("SD Card"),_T("Flash"),_T("..")} ;
+        int i,top=body.top,rows=BrowserRows(top,body.bottom); TCHAR text[MAX_PATH+10];
+        for(i=0;i<4;i++) CompactButton(hdc,st,SplitRect(body.left,body.right,top+2,20,i,4),jumps[i]);
+        SetTextColor(hdc,st->active_theme<=THEME_WIN7?RGB(18,26,42):RGB(232,240,255));
+        DrawEllipsizedText(hdc,body.left+4,top+25,body.right-body.left-8,st->browser_dir);
+        for(i=0;i<rows && i+st->modal_scroll<st->browser_count;i++) {
+            BrowserEntry *e=&st->browser_entries[i+st->modal_scroll];
+            _sntprintf(text,MAX_PATH+9,_T("%s%s"),e->directory?_T("[DIR] "):_T(""),e->name);text[MAX_PATH+9]=0;
+            DrawEllipsizedText(hdc,body.left+6,top+40+i*20,body.right-body.left-12,text);
         }
+        if(!st->browser_count)DrawEllipsizedText(hdc,body.left+6,top+40,body.right-body.left-12,_T("Empty or unavailable"));
+        CompactButton(hdc,st,SplitRect(body.left,body.right,body.bottom-22,20,0,3),_T("< Prev"));
+        _sntprintf(text,MAX_PATH+9,_T("%d/%d%s"),st->browser_count?st->modal_scroll+1:0,st->browser_count,st->browser_truncated?_T("+"):_T(""));
+        CompactButton(hdc,st,SplitRect(body.left,body.right,body.bottom-22,20,1,3),text);
+        CompactButton(hdc,st,SplitRect(body.left,body.right,body.bottom-22,20,2,3),_T("Next >"));
     } else if (st->active_modal == MODAL_SYS_STATUS) {
-        TCHAR bat[16], l1[96], l2[96], l3[96];
-        COLORREF fg = (st->active_theme == THEME_XP || st->active_theme == THEME_WIN7) ? RGB(18, 26, 42) : RGB(232, 240, 255);
-        QueryBatteryPercentString(bat, 16);
-        _sntprintf(l1, 95, _T("Mio C710 | 320x240 | Bar:%dpx | %d%%"), st->taskbar_height, st->ui_scale_pct);
-        _sntprintf(l2, 95, _T("Icons:%dpx | Slots:%d | Sub:%d"), st->icon_size, MAX_ITEMS, MAX_SUBITEMS);
-        _sntprintf(l3, 95, _T("Bat:%s | %s"), bat, st->last_status);
-        SetTextColor(hdc, fg);
-        DrawEllipsizedText(hdc, body.left + 8, body.top + 8, (body.right - body.left) - 14, l1);
-        DrawEllipsizedText(hdc, body.left + 8, body.top + 26, (body.right - body.left) - 14, l2);
-        DrawEllipsizedText(hdc, body.left + 8, body.top + 44, (body.right - body.left) - 14, l3);
+        TCHAR bat[16],line[96];MEMORYSTATUS ms;int i;
+        const TCHAR *buttons[]={_T("Task Manager"),_T("System Info"),_T("Registry Editor"),_T("Screenshot"),_T("Bind Home Button")};
+        ZeroMemory(&ms,sizeof(ms));ms.dwLength=sizeof(ms);GlobalMemoryStatus(&ms);QueryBatteryPercentString(bat,16);
+        SetTextColor(hdc,st->active_theme<=THEME_WIN7?RGB(18,26,42):RGB(232,240,255));
+        _sntprintf(line,95,_T("RAM: %lu / %lu MB free"),(unsigned long)(ms.dwAvailPhys/1048576),(unsigned long)(ms.dwTotalPhys/1048576));line[95]=0;
+        DrawEllipsizedText(hdc,body.left+6,body.top+4,body.right-body.left-12,line);
+        _sntprintf(line,95,_T("Battery: %s | Home: 0x%02X"),bat,st->home_key);line[95]=0;
+        DrawEllipsizedText(hdc,body.left+6,body.top+20,body.right-body.left-12,line);
+        for(i=0;i<5;i++) CompactButton(hdc,st,SplitRect(body.left+4,body.right-4,body.top+36+(i/2)*25,23,i%2,i==4?1:2),buttons[i]);
+        DrawEllipsizedText(hdc,body.left+6,body.top+116,body.right-body.left-12,st->last_status);
+    } else if(st->active_modal==MODAL_KEY_LEARN) {
+        SetTextColor(hdc,st->active_theme<=THEME_WIN7?RGB(18,26,42):RGB(232,240,255));
+        DrawEllipsizedText(hdc,body.left+6,body.top+12,body.right-body.left-12,_T("Press the desired hardware button."));
+        DrawEllipsizedText(hdc,body.left+6,body.top+32,body.right-body.left-12,_T("Event or virtual key is saved."));
+        DrawEllipsizedText(hdc,body.left+6,body.top+52,body.right-body.left-12,_T("Home closes the launched app."));
+        CompactButton(hdc,st,SplitRect(body.left+4,body.right-4,body.top+78,24,0,1),_T("Cancel"));
     } else {
-        LauncherEntry *items = st->catalogs[st->active_theme].items;
-        int count = st->catalogs[st->active_theme].count;
-        int i, step = (st->icon_size < 24) ? 20 : 24;
-        COLORREF fg = (st->active_theme == THEME_XP || st->active_theme == THEME_WIN7) ? RGB(18, 26, 42) : RGB(232, 240, 255);
-        if (count > MAX_ITEMS) count = MAX_ITEMS;
-        SetTextColor(hdc, fg);
-        for (i = 0; i < count; ++i) {
-            int yy = body.top + 4 + i * step;
-            int isz = (st->icon_size > 20) ? 18 : st->icon_size;
-            if (yy + isz > body.bottom - 2) break;
-            DrawItemIcon(hdc, st, i, body.left + 6, yy, isz, items[i].accent);
-            DrawEllipsizedText(hdc, body.left + 6 + isz + 6, yy + (isz - 10) / 2,
-                               (body.right - body.left) - (isz + 18), items[i].label);
+        LauncherEntry *items=st->catalogs[st->active_theme].items;int i,count=st->catalogs[st->active_theme].count;
+        int row_h=(body.bottom-body.top-8)/4;
+        if(count>MAX_ITEMS)count=MAX_ITEMS;
+        for(i=0;i<count;i++) {RECT cell=SplitRect(body.left+4,body.right-4,body.top+4+(i/2)*row_h,row_h-3,i%2,2);
+            CompactButton(hdc,st,cell,_T(""));DrawItemIcon(hdc,st,i,cell.left+5,cell.top+(row_h-3-18)/2,18,items[i].accent);
+            SetTextColor(hdc,RGB(255,255,255));DrawEllipsizedText(hdc,cell.left+27,cell.top+(row_h-3-11)/2,cell.right-cell.left-30,items[i].label);
         }
     }
 }
@@ -1740,13 +1931,13 @@ static void DrawSystemTray(HDC hdc, LauncherState *st, int bar_x, int bar_y, int
     { int x=tray_x+3,y=bar_y+bar_h/2; POINT pts[6]={{x,y-2},{x+3,y-2},{x+7,y-5},{x+7,y+5},{x+3,y+2},{x,y+2}};
       HBRUSH b=CreateSolidBrush(txt_col); HGDIOBJ ob,op;
       if(b) { ob=SelectObject(hdc,b); op=SelectObject(hdc,GetStockObject(NULL_PEN)); Polygon(hdc,pts,6); SelectObject(hdc,op); SelectObject(hdc,ob); DeleteObject(b); }
-      if(st->sound_enabled) { SetPixel(hdc,x+10,y-2,txt_col); SetPixel(hdc,x+11,y,txt_col); SetPixel(hdc,x+10,y+2,txt_col); }
+      if(!st->muted) { SetPixel(hdc,x+10,y-2,txt_col); SetPixel(hdc,x+11,y,txt_col); SetPixel(hdc,x+10,y+2,txt_col); }
       else { int i; for(i=0;i<5;i++){ SetPixel(hdc,x+9+i,y-2+i,txt_col); SetPixel(hdc,x+9+i,y+2-i,txt_col); } }
     }
 }
 
 static void DrawCascadingStartMenu(HDC hdc, LauncherState *st, LauncherEntry *items, int count, int menu_bottom_y) {
-    int row_h = st->active_theme == THEME_SIMS ? 18 : ((st->icon_size <= 16) ? 18 : 21);
+    int row_h = st->active_theme == THEME_SIMS ? 16 : 19;
     int header_h = st->active_theme == THEME_SIMS ? 44 : 0;
     int menu_w = (st->ui_scale_pct > 100) ? 152 : 132;
     int menu_h;
@@ -1755,7 +1946,7 @@ static void DrawCascadingStartMenu(HDC hdc, LauncherState *st, LauncherEntry *it
     int i;
 
     if (count > MAX_ITEMS) count = MAX_ITEMS;
-    menu_h = count * row_h + 6 + header_h;
+    menu_h = count * row_h + 6 + header_h + 24;
     menu_y = menu_bottom_y - menu_h - 1;
     if (menu_y < 2) menu_y = 2;
     if (menu_y + menu_h > menu_bottom_y) menu_h = menu_bottom_y - menu_y - 1;
@@ -1812,6 +2003,7 @@ static void DrawCascadingStartMenu(HDC hdc, LauncherState *st, LauncherEntry *it
         DrawEllipsizedText(hdc, menu_x + 7 + isz + 3, iy + (row_h - 10) / 2, menu_w - (isz + 16), items[i].label);
     }
 
+    {const TCHAR *pwr[]={_T("Sleep"),_T("Restart"),_T("Exit")}; int j; for(j=0;j<3;j++) CompactButton(hdc,st,SplitRect(menu_x+2,menu_x+menu_w-2,menu_y+header_h+count*row_h+4,20,j,3),pwr[j]);}
     if (st->submenu_open && count > 0) {
         LauncherEntry *cur = &items[st->selected_index % count];
         int sub_n = (cur->sub_count > 0) ? cur->sub_count : 1;
@@ -2073,6 +2265,7 @@ static void RenderWindows8(HDC hdc, LauncherState *st) {
                     RGB(0, 174, 238), RGB(0, 142, 202), RGB(0, 112, 168), RGB(255, 255, 255));
     DrawSystemTray(hdc, st, 0, 0, bar_h, RGB(255, 255, 255), RGB(12, 18, 54), RGB(8, 12, 38));
 
+    if(st->icon_size==48) { RenderDesktopGridIcons(hdc,st,items,count); if(st->menu_open) DrawCascadingStartMenu(hdc,st,items,count,SCREEN_H-4); return; }
     SelectObject(hdc, st->hUiFont);
     for (i = 0; i < count; ++i) {
         int col = i / 2;
@@ -2173,6 +2366,7 @@ static void RenderFrame(LauncherState *st, HDC targetDC, const RECT *dirty) {
         else if (st->active_modal == MODAL_DISPLAY_SETTINGS) wtitle = _T("Display & Grid");
         else if (st->active_modal == MODAL_FILE_BROWSER) wtitle = _T("Storage Browser");
         else if (st->active_modal == MODAL_SYS_STATUS) wtitle = _T("System & Battery");
+        else if (st->active_modal == MODAL_KEY_LEARN) wtitle = _T("Bind Home Button");
         else wtitle = _T("App Drawer");
         DrawThemedWindowFrame(st->hBackDC, st, wtitle);
     }
@@ -2193,6 +2387,10 @@ static void ExecuteSubmenuAction(LauncherState *st, HWND hwnd, const SubMenuEntr
         case 3: OpenThemedModal(st, hwnd, MODAL_APP_DRAWER); break;
         case 4: OpenThemedModal(st, hwnd, MODAL_FILE_BROWSER); break;
         case 5: OpenThemedModal(st, hwnd, MODAL_SYS_STATUS); break;
+        case 6: LaunchStream(st,hwnd);break;
+        case 7: OpenThemedModal(st,hwnd,MODAL_FILE_BROWSER);BrowseGames(st);break;
+        case 8: LaunchFallback(st,hwnd,_T("Utilities\\SysInfo Retriever.exe"),_T("Utilities\\ResInfo.exe"));break;
+        case 9: OpenThemedModal(st,hwnd,MODAL_KEY_LEARN);break;
         default:
             LaunchExternalProgram(st, hwnd, sub->target_path);
             break;
@@ -2216,7 +2414,7 @@ static void ActivateSelection(LauncherState *st, HWND hwnd) {
     }
 
     if (st->active_modal != MODAL_NONE) {
-        st->active_modal = MODAL_NONE;
+        st->active_modal = MODAL_NONE;FreeBrowser(st);SyncHomeTimer(st,hwnd);
         InvalidateRect(hwnd, NULL, FALSE);
         return;
     }
@@ -2235,8 +2433,11 @@ static void ActivateSelection(LauncherState *st, HWND hwnd) {
             return;
         }
 
-        if (!items[idx].target_path[0]) {
-            st->submenu_open = !st->submenu_open;
+        if(!st->menu_open && idx==4) {OpenThemedModal(st,hwnd,MODAL_FILE_BROWSER);return;}
+        if(!st->menu_open && idx==7) {OpenThemedModal(st,hwnd,MODAL_DISPLAY_SETTINGS);return;}
+        if (items[idx].sub_count>0) {
+            st->menu_open=1;
+            st->submenu_open = 1;
             st->sub_selected_index = 0;
             InvalidateRect(hwnd, NULL, FALSE);
         } else {
@@ -2261,13 +2462,14 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             st->active_theme = THEME_XP;
             st->ui_scale_pct = 100;
             st->taskbar_height = DEFAULT_TASKBAR_H;
-            st->icon_size = 24;
+            st->icon_size = 48;
             st->font_pt = 8;
             _tcsncpy(st->font_face, _T("Tahoma"), FONT_NAME_LEN - 1);
             st->skin.loaded_theme = (ThemeId)-1;
             st->fallback_wall_theme = (ThemeId)-1;
 
-            InitDynamicApis(&st->api);
+            DetectBaseDirectory(st);
+            InitDynamicApis(st);
 
             st->hBackDC = CreateCompatibleDC(hdc);
             st->hBackBmp = CreateCompatibleBitmap(hdc, SCREEN_W, SCREEN_H);
@@ -2285,7 +2487,6 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             st->last_minute = tm.wMinute;
             _tcsncpy(st->last_status, _T("Ready"), 127);
 
-            DetectBaseDirectory(st);
             LoadLauncherIniIfPresent(st);
 #ifdef _WIN32_WCE
             if(st->api.hCoreDll) {
@@ -2293,6 +2494,13 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 if(!st->play_sound) st->play_sound=(BOOL (WINAPI *)(LPCTSTR,HMODULE,DWORD))GetProcAddress(st->api.hCoreDll,_T("PlaySound"));
             }
 #endif
+#ifdef _WIN32_WCE
+            st->home_event_handle=CreateEventW(NULL,FALSE,FALSE,L"EVENT_2NDKEY_DOWN");
+            if(st->api.hCoreDll) st->async_key=(PFN_ASYNC_KEY)GetProcAddress(st->api.hCoreDll,_T("GetAsyncKeyState"));
+#else
+            st->async_key=GetAsyncKeyState;
+#endif
+            LoadHomeKey(st);
             ThemeSound(st,_T("Sounds\\startup.wav"));
             SetWindowLongPtr(hwnd, GWLP_USERDATA, (LONG_PTR)st);
 
@@ -2301,36 +2509,25 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             SetTimer(hwnd, TIMER_ANIM_ID, anim_ms[st->quality_level], NULL);
             /* Decorative pulse disabled: event-driven rendering. */
             ReleaseDC(hwnd, hdc);
+            if(st->autostart_hotkey) SpawnProgram(st,hwnd,_T("Utilities\\HotKey\\HotKey1.2.exe"),NULL,1,1);
             return 0;
         }
 
         case WM_ACTIVATE: {
             if (st) st->foreground = LOWORD(wParam) != WA_INACTIVE;
-            if (st && LOWORD(wParam) != WA_INACTIVE && st->suspended_for_child) {
-                HDC hdc = GetDC(hwnd);
-                st->suspended_for_child = 0;
-                if (st->child_process) { CloseHandle(st->child_process); st->child_process = NULL; }
-                EnsureThemeSkinLoaded(st, hdc);
-                /* Decorative pulse disabled: event-driven rendering. */
-                ReleaseDC(hwnd, hdc);
-                InvalidateRect(hwnd, NULL, FALSE);
-            }
+            if(st && st->child_process && WaitForSingleObject(st->child_process,0)==WAIT_OBJECT_0) FinishChild(st,hwnd);
             break;
         }
 
         case WM_TIMER: {
             if (!st) break;
-            if (st->suspended_for_child) {
-                if (wParam == TIMER_CLOCK_ID && st->child_process && WaitForSingleObject(st->child_process,0) == WAIT_OBJECT_0) {
-                    CloseHandle(st->child_process); st->child_process = NULL;
-                    st->suspended_for_child = 0;
-                    InvalidateRect(hwnd,NULL,FALSE);
-                }
-                return 0;
-            }
+            SyncHomeTimer(st,hwnd);
+            if(wParam==TIMER_HOME_ID) {PollHome(st,hwnd);return 0;}
+            if(st->child_process) {if(wParam==TIMER_CLOCK_ID && WaitForSingleObject(st->child_process,0)==WAIT_OBJECT_0)FinishChild(st,hwnd);return 0;}
             if (wParam == TIMER_CLOCK_ID) {
                 SYSTEMTIME tm;
                 GetLocalTime(&tm);
+                if(st->active_modal==MODAL_SYS_STATUS) InvalidateRect(hwnd,&st->win_rect,FALSE);
                 if (tm.wMinute != st->last_minute) {
                     st->last_minute = tm.wMinute;
                     InvalidateRect(hwnd, NULL, FALSE);
@@ -2347,7 +2544,8 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         }
 
         case WM_KEYDOWN: {
-            if (!st) break;
+            if (!st || st->child_process) break;
+            if(st->active_modal==MODAL_KEY_LEARN) {if(wParam==VK_ESCAPE){st->active_modal=MODAL_NONE;SyncHomeTimer(st,hwnd);InvalidateRect(hwnd,NULL,FALSE);}else if(wParam>=8&&wParam<255&&!(lParam&(1L<<30)))LearnKey(st,hwnd,(int)wParam);return 0;}
             if (wParam == VK_F1 || wParam == _T('1')) {
                 st->active_theme = THEME_XP; st->selected_index = 0; SaveSettingsToIni(st);
                 InvalidateRect(hwnd, NULL, FALSE); return 0;
@@ -2377,7 +2575,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 return 0;
             }
             if (wParam == VK_ESCAPE) {
-                if (st->active_modal != MODAL_NONE) st->active_modal = MODAL_NONE;
+                if (st->active_modal != MODAL_NONE) {st->active_modal = MODAL_NONE;FreeBrowser(st);SyncHomeTimer(st,hwnd);}
                 else if (st->submenu_open) st->submenu_open = 0;
                 else st->menu_open = !st->menu_open;
                 InvalidateRect(hwnd, NULL, FALSE);
@@ -2414,12 +2612,12 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 return 0;
             }
             if (wParam == VK_RIGHT) {
-                if (st->menu_open && !st->submenu_open) {
+                if (st->menu_open && !st->submenu_open && st->catalogs[st->active_theme].items[st->selected_index%MAX_ITEMS].sub_count>0) {
                     st->submenu_open = 1;
                     st->sub_selected_index = 0;
                 } else if (st->active_theme == THEME_WIN8) {
                     st->selected_index = (st->selected_index + 1) % MAX_ITEMS;
-                    if (st->selected_index >= 2) st->metro_scroll_x += 24;
+                    if(st->icon_size!=48 && st->selected_index>=2) {st->metro_scroll_x+=24;if(st->metro_scroll_x>130)st->metro_scroll_x=130;}
                 } else {
                     st->selected_index = (st->selected_index + 1) % MAX_ITEMS;
                 }
@@ -2452,7 +2650,8 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             int x = (short)LOWORD(lParam);
             int y = (short)HIWORD(lParam);
             int bar_h;
-            if (!st) break;
+            if (!st || st->child_process) break;
+            st->caption_click=0;
             bar_h = ClampTaskbarHeight(st->taskbar_height);
 
             if (st->active_modal != MODAL_NONE && !st->win_minimized) {
@@ -2462,15 +2661,17 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 GetWindowCaptionButtons(r, title_h, &rc_min, &rc_max, &rc_close);
 
                 if (PtInRectInclusive(rc_close, x, y)) {
-                    st->active_modal = MODAL_NONE;
+                    st->caption_click=1;
+                    st->active_modal = MODAL_NONE;FreeBrowser(st);SyncHomeTimer(st,hwnd);
                     st->win_maximized = 0;
                     InvalidateRect(hwnd, NULL, FALSE);
                     return 0;
                 }
                 if (PtInRectInclusive(rc_max, x, y)) {
+                    st->caption_click=1;
                     if (!st->win_maximized) {
                         st->win_restore_rect = st->win_rect;
-                        SetRect(&st->win_rect, 2, 2, SCREEN_W - 2, SCREEN_H - bar_h - 2);
+                        SetRect(&st->win_rect,2,st->active_theme==THEME_WIN8?bar_h+2:2,SCREEN_W-2,st->active_theme==THEME_WIN8?SCREEN_H-2:SCREEN_H-bar_h-2);
                         st->win_maximized = 1;
                     } else {
                         st->win_rect = st->win_restore_rect;
@@ -2480,7 +2681,8 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                     return 0;
                 }
                 if (PtInRectInclusive(rc_min, x, y)) {
-                    st->win_minimized = 1;
+                    st->caption_click=1;
+                    st->win_minimized = 1;SyncHomeTimer(st,hwnd);
                     InvalidateRect(hwnd, NULL, FALSE);
                     return 0;
                 }
@@ -2513,8 +2715,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 if (nx < 0) nx = 0;
                 if (ny < 0) ny = 0;
                 if (nx + w > SCREEN_W) nx = SCREEN_W - w;
-                if (ny + h > SCREEN_H - bar_h) ny = SCREEN_H - bar_h - h;
-                if (ny < 0) ny = 0;
+                {int bottom=st->active_theme==THEME_WIN8?SCREEN_H:SCREEN_H-bar_h,top=st->active_theme==THEME_WIN8?bar_h:0;if(ny+h>bottom)ny=bottom-h;if(ny<top)ny=top;}
                 SetRect(&st->win_rect, nx, ny, nx + w, ny + h);
                 st->win_maximized = 0;
                 InvalidateRect(hwnd, NULL, FALSE);
@@ -2532,6 +2733,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             if (!st) break;
             if (GetCapture() == hwnd) ReleaseCapture();
             bar_h = ClampTaskbarHeight(st->taskbar_height);
+            if(st->caption_click){st->caption_click=0;return 0;}
             was_start_pressed = st->start_pressed;
             st->start_pressed = 0;
 
@@ -2542,8 +2744,8 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             }
 
             if (st->active_modal != MODAL_NONE && st->win_minimized) {
-                if (y >= SCREEN_H - bar_h && x > 84 && x < SCREEN_W - 84) {
-                    st->win_minimized = 0;
+                if ((st->active_theme==THEME_WIN8?y<bar_h:y>=SCREEN_H-bar_h) && x > 84 && x < SCREEN_W - 84) {
+                    st->win_minimized = 0;SyncHomeTimer(st,hwnd);
                     InvalidateRect(hwnd, NULL, FALSE);
                     return 0;
                 }
@@ -2555,7 +2757,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 int body_top = r.top + title_h;
 
                 if (x < r.left || x > r.right || y < r.top || y > r.bottom) {
-                    st->active_modal = MODAL_NONE;
+                    st->active_modal = MODAL_NONE;FreeBrowser(st);SyncHomeTimer(st,hwnd);
                     InvalidateRect(hwnd, NULL, FALSE);
                     return 0;
                 }
@@ -2565,13 +2767,32 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                     int idx;
                     if (row_h < 20) row_h = 20;
                     idx = (y - (body_top + 5)) / row_h;
-                    if (idx >= 0 && idx < THEME_COUNT) {
+                    if (y>=body_top+5 && idx >= 0 && idx < THEME_COUNT) {
                         st->selected_index = idx;
                         ActivateSelection(st, hwnd);
                     }
                     return 0;
                 }
 
+                if(st->active_modal==MODAL_FILE_BROWSER) {
+                    int left=r.left,right=r.right,bottom=r.bottom,rows=BrowserRows(body_top,bottom),i;
+                    if(y>=body_top+2 && y<body_top+22) {i=(x-left)*4/(right-left);if(i==0)ScanBrowser(st,st->base_dir);else if(i==1)ScanBrowser(st,_T("\\Storage Card"));else if(i==2)ScanBrowser(st,_T("\\My Flash Disk"));else if(i==3)BrowserParent(st);}
+                    else if(y>=bottom-22 && y<bottom) {i=(x-left)*3/(right-left);if(i==0){st->modal_scroll-=rows;if(st->modal_scroll<0)st->modal_scroll=0;}else if(i==2&&st->modal_scroll+rows<st->browser_count)st->modal_scroll+=rows;else if(i==1)ScanBrowser(st,st->browser_dir);}
+                    else if(y>=body_top+40 && y<body_top+40+rows*20) {i=st->modal_scroll+(y-body_top-40)/20;if(i<st->browser_count) {TCHAR path[MAX_PATH];BrowserEntry *e=&st->browser_entries[i];if(JoinPath(st->browser_dir,e->name,path,MAX_PATH)) {if(e->directory)ScanBrowser(st,path);else {size_t n=_tcslen(path);if(n>=4&&!_tcsicmp(path+n-4,_T(".exe")))LaunchExternalProgram(st,hwnd,path);else MessageBox(hwnd,e->name,_T("File (only EXE can launch)"),MB_OK);}}}}
+                    InvalidateRect(hwnd,NULL,FALSE);return 0;
+                }
+                if(st->active_modal==MODAL_SYS_STATUS) {
+                    int row=(y-body_top-36)/25,col=x<(r.left+r.right)/2?0:1;
+                    if(y>=body_top+36 && y<body_top+111) {int i=row*2+col;if(row==2)i=4;
+                        if(i==0)LaunchExternalProgram(st,hwnd,_T("Utilities\\ITaskMgr.exe"));
+                        else if(i==1)LaunchFallback(st,hwnd,_T("Utilities\\SysInfo Retriever.exe"),_T("Utilities\\ResInfo.exe"));
+                        else if(i==2)LaunchExternalProgram(st,hwnd,_T("Utilities\\Regedit.exe"));
+                        else if(i==3)LaunchFallback(st,hwnd,_T("Utilities\\vSnap.exe"),_T("Utilities\\PrintScreen.exe"));
+                        else if(i==4)OpenThemedModal(st,hwnd,MODAL_KEY_LEARN);
+                    }return 0;
+                }
+                if(st->active_modal==MODAL_KEY_LEARN) {if(y>=body_top+78&&y<body_top+102){OpenThemedModal(st,hwnd,MODAL_SYS_STATUS);}return 0;}
+                if(st->active_modal==MODAL_APP_DRAWER) {int step=(r.bottom-body_top-8)/4;int row=step>0?(y-body_top-4)/step:4;int i=row*2+(x>=(r.left+r.right)/2);if(y>=body_top+4&&row>=0&&row<4&&i<st->catalogs[st->active_theme].count){st->active_modal=MODAL_NONE;st->selected_index=i;ActivateSelection(st,hwnd);}return 0;}
                 if (st->active_modal == MODAL_DISPLAY_SETTINGS) {
                     if (y >= body_top + 6 && y <= body_top + 26) {
                         if (st->ui_scale_pct == 85) st->ui_scale_pct = 100;
@@ -2585,8 +2806,10 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                     } else if (y >= body_top + 54 && y <= body_top + 74) {
                         if (st->icon_size == 16) st->icon_size = 24;
                         else if (st->icon_size == 24) st->icon_size = 32;
+                        else if(st->icon_size==32) st->icon_size=48;
                         else st->icon_size = 16;
                         _sntprintf(st->last_status, 127, _T("Icons %dpx"), st->icon_size);
+                    } else if(y>=body_top+76&&y<body_top+93) {OpenThemedModal(st,hwnd,x<(r.left+r.right)/2?MODAL_THEME_PICKER:MODAL_KEY_LEARN);return 0;
                     } else if(y>=body_top+94 && y<body_top+114) {
                         int dir=x<r.left+65?-1:(x>=r.right-65?1:0);
                         if(dir && CycleWallpaper(st,dir)) SaveSettingsToIni(st);
@@ -2594,8 +2817,10 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                         st->quality_level=(st->quality_level+1)%3;
                         KillTimer(hwnd,TIMER_ANIM_ID); SetTimer(hwnd,TIMER_ANIM_ID,anim_ms[st->quality_level],NULL); SaveSettingsToIni(st);
                     } else if (y >= body_top + 138 && y <= body_top + 158) {
-                        SaveSettingsToIni(st);
-                        _tcsncpy(st->last_status, _T("Saved to INI"), 127);
+                        int saved=SaveSettingsToIni(st);
+                        if(!saved)MessageBox(hwnd,_T("Settings could not be saved to storage."),_T("Save failed"),MB_OK);
+                        if(x>=(r.left+r.right)/2) {LaunchExternalProgram(st,hwnd,_T("Utilities\\BackLight.exe"));return 0;}
+                        _tcsncpy(st->last_status, saved?_T("Saved to INI"):_T("Save failed"), 127);
                         st->active_modal = MODAL_NONE;
                     }
                     InvalidateRect(hwnd, NULL, FALSE);
@@ -2605,20 +2830,10 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 return 0;
             }
 
-            if (x >= SCREEN_W - 92 &&
-                ((st->active_theme == THEME_WIN8 && y <= bar_h) ||
-                 (st->active_theme != THEME_WIN8 && y >= SCREEN_H - bar_h))) {
-                st->menu_open = 0;
-                st->submenu_open = 0;
-                OpenThemedModal(st, hwnd, MODAL_SYS_STATUS);
-                return 0;
-            }
-
             { int tx=SCREEN_W-((st->ui_scale_pct>100)?92:78)-2;
               int ty=st->active_theme==THEME_WIN8?0:SCREEN_H-bar_h;
-              if(x>=tx && x<tx+19 && y>=ty && y<ty+bar_h) {
-                  st->sound_enabled=!st->sound_enabled; if(!st->sound_enabled) StopThemeSound(st); else ThemeSound(st,_T("Sounds\\click.wav"));
-                  SaveSettingsToIni(st); InvalidateRect(hwnd,NULL,FALSE); return 0;
+              if(x>=tx && y>=ty && y<ty+bar_h) {
+                  if(x<tx+19) ToggleMute(st,hwnd);else LaunchExternalProgram(st,hwnd,_T("Utilities\\VolumeCtrl.exe"));return 0;
               }
             }
             if (was_start_pressed ||
@@ -2633,7 +2848,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             if (st->menu_open) {
                 LauncherEntry *items = st->catalogs[st->active_theme].items;
                 int count = st->catalogs[st->active_theme].count;
-                int row_h = st->active_theme == THEME_SIMS ? 18 : ((st->icon_size <= 16) ? 18 : 21);
+                int row_h = st->active_theme == THEME_SIMS ? 16 : 19;
     int header_h = st->active_theme == THEME_SIMS ? 44 : 0;
                 int menu_w = (st->ui_scale_pct > 100) ? 152 : 132;
                 int menu_h;
@@ -2641,7 +2856,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 int menu_y;
 
                 if (count > MAX_ITEMS) count = MAX_ITEMS;
-                menu_h = count * row_h + 6 + header_h;
+                menu_h = count * row_h + 6 + header_h + 24;
                 menu_y = menu_bottom_y - menu_h - 1;
                 if (menu_y < 2) menu_y = 2;
 
@@ -2679,6 +2894,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                     }
                 }
 
+                if(x>=5&&x<3+menu_w-2&&y>=menu_y+header_h+count*row_h+4&&y<menu_y+header_h+count*row_h+24) {int a=(x-5)*3/(menu_w-4);if(a<3)PowerAction(st,hwnd,a);return 0;}
                 if (x >= 3 && x <= 3 + menu_w && y >= menu_y + header_h + 3 && y < menu_y + header_h + 3 + count * row_h) {
                     int idx = (y - (menu_y + header_h + 3)) / row_h;
                     if (idx >= 0 && idx < count) {
@@ -2709,7 +2925,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 if (count > MAX_ITEMS) count = MAX_ITEMS;
                 for (i = 0; i < count; ++i) {
                     RECT cell, ic;
-                    GetDesktopIconRect(st, i, &cell, &ic);
+                    if(st->active_theme==THEME_WIN8 && st->icon_size!=48) {int th=(SCREEN_H-(bar_h+4)-12)/2;int xx=10+(i/2)*112-st->metro_scroll_x,yy=bar_h+4+(i%2)*(th+6);SetRect(&cell,xx,yy,xx+104,yy+th);}else GetDesktopIconRect(st, i, &cell, &ic);
                     if (PtInRectInclusive(cell, x, y)) {
                         st->selected_index = i;
                         ActivateSelection(st, hwnd);
@@ -2731,8 +2947,9 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         case WM_DESTROY: {
             if (GetCapture() == hwnd) ReleaseCapture();
             KillTimer(hwnd, TIMER_CLOCK_ID);
-            KillTimer(hwnd, TIMER_ANIM_ID);
+            KillTimer(hwnd, TIMER_ANIM_ID);KillTimer(hwnd,TIMER_HOME_ID);
             if (st) {
+                FreeBrowser(st);if(st->home_event_handle)CloseHandle(st->home_event_handle);
                 StopThemeSound(st);
                 FreeThemeBitmaps(st);
                 FreeCachedFonts(st);
