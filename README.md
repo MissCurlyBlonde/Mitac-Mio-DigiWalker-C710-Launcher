@@ -1,5 +1,5 @@
 ![Mio DigiWalker C710 Custom Windows Launcher](MioPresentation.png)
-[README.md](https://github.com/user-attachments/files/36472574/README.md)
+
 # Mitac Mio DigiWalker C710 — Multi-Theme Windows Desktop Launcher (`C710_Windows_Launcher`)
 
 A lightweight, native Win32/GDI desktop shell built in pure C for the **Mitac Mio DigiWalker C710** GPS PNA (Windows CE .NET 4.2, 394 MHz Samsung S3C2440 ARM9 CPU, 320×240 4:3 QVGA display, 64 MB volatile RAM).
@@ -79,3 +79,4 @@ item5_icon = files
 ## Building From Source
 
 This repository includes an automated GitHub Actions workflow (`.github/workflows/build.yml`) using **CeGCC (`arm-mingw32ce-gcc`)** that compiles `C710_Windows_Launcher.c` alongside `C710_Windows_Launcher.rc` / `C710_Windows_Launcher.ico` into a stripped, static-linked Windows CE 4.2 ARM executable (`C710_Windows_Launcher.exe`).
+[README.md](https://github.com/user-attachments/files/36472574/README.md)
