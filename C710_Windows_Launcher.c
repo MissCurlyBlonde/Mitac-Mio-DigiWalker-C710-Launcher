@@ -802,6 +802,28 @@ static void DrawItemIcon(HDC hdc, LauncherState *st, int slot_idx, int x, int y,
     }
 }
 
+static int C710_MulDiv(int a, int b, int c) {
+    if (c == 0) return -1;
+    return (int)(((long long)a * (long long)b + (c >= 0 ? c / 2 : -c / 2)) / c);
+}
+
+static HFONT C710_CreateFontHelper(int height, int weight, LPCTSTR face) {
+    LOGFONT lf;
+    ZeroMemory(&lf, sizeof(lf));
+    lf.lfHeight = height;
+    lf.lfWeight = weight;
+    lf.lfCharSet = DEFAULT_CHARSET;
+    lf.lfOutPrecision = OUT_DEFAULT_PRECIS;
+    lf.lfClipPrecision = CLIP_DEFAULT_PRECIS;
+    lf.lfQuality = DEFAULT_QUALITY;
+    lf.lfPitchAndFamily = DEFAULT_PITCH | FF_SWISS;
+    if (face && face[0]) {
+        _tcsncpy(lf.lfFaceName, face, LF_FACESIZE - 1);
+        lf.lfFaceName[LF_FACESIZE - 1] = 0;
+    }
+    return CreateFontIndirect(&lf);
+}
+
 static void EnsureUiFonts(LauncherState *st, HDC hdc) {
     int scaled_pt;
     int log_h;
@@ -814,7 +836,7 @@ static void EnsureUiFonts(LauncherState *st, HDC hdc) {
 
     dpi_y = GetDeviceCaps(hdc, LOGPIXELSY);
     if (dpi_y <= 0) dpi_y = 96;
-    log_h = -MulDiv(scaled_pt, dpi_y, 72);
+    log_h = -C710_MulDiv(scaled_pt, dpi_y, 72);
 
     if (st->hUiFont && st->hUiFontBold &&
         st->cached_font_h == log_h &&
@@ -824,16 +846,8 @@ static void EnsureUiFonts(LauncherState *st, HDC hdc) {
 
     FreeCachedFonts(st);
 
-    st->hUiFont = CreateFont(
-        log_h, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, st->font_face
-    );
-    st->hUiFontBold = CreateFont(
-        log_h, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS, st->font_face
-    );
+    st->hUiFont = C710_CreateFontHelper(log_h, FW_NORMAL, st->font_face);
+    st->hUiFontBold = C710_CreateFontHelper(log_h, FW_BOLD, st->font_face);
     if (!st->hUiFont) st->hUiFont = (HFONT)GetStockObject(SYSTEM_FONT);
     if (!st->hUiFontBold) st->hUiFontBold = st->hUiFont;
     st->cached_font_h = log_h;
