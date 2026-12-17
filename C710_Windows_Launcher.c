@@ -607,7 +607,7 @@ static void DrawBevelFrame(HDC hdc, int x, int y, int w, int h,
     LineTo(hdc, x + w - 1, y);
 
     SelectObject(hdc, p_br);
-    MoveToEx(hdc, x + w - 1, y + 1);
+    MoveToEx(hdc, x + w - 1, y + 1, NULL);
     LineTo(hdc, x + w - 1, y + h - 1);
     LineTo(hdc, x, y + h - 1);
 
