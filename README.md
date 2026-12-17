@@ -1,3 +1,4 @@
+![Mio DigiWalker C710 Custom Windows Launcher](MioPresentation.png)
 [README.md](https://github.com/user-attachments/files/36472574/README.md)
 # Mitac Mio DigiWalker C710 — Multi-Theme Windows Desktop Launcher (`C710_Windows_Launcher`)
 
