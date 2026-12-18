@@ -1,5 +1,6 @@
 /* Theme manifest and bounded discovery. Included after INI helpers. */
 static int C710ValidThemeId(const TCHAR *n){size_t i,len=_tcslen(n);if(!len||len>47)return 0;for(i=0;i<len;i++){TCHAR c=n[i];if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c==' '))return 0;}return n[0]!=' '&&n[len-1]!=' ';}
+#include "C710_ArrangeDevice.h"
 static int C710ManifestPath(LauncherState *st,const TCHAR *id,TCHAR *out){TCHAR dir[MAX_PATH],rel[MAX_PATH];int i;if(!C710ValidThemeId(id)||!JoinPath(_T("Themes"),id,dir,MAX_PATH)||!JoinPath(dir,_T("theme.ini"),rel,MAX_PATH))return 0;for(i=0;i<ROOT_COUNT;i++)if(JoinPath(SkinRootAt(st,i),rel,out,MAX_PATH)&&FileExistsT(out))return 1;return 0;}
 static int C710ReadTheme(LauncherState *st,const TCHAR *id,C710ThemeInfo *info,int apply){
     TCHAR path[MAX_PATH];HANDLE f;DWORD got,size;char buf[4097],*line,*end,*eq;int valid=0;ThemeId layout=THEME_XP;
@@ -23,14 +24,19 @@ static int C710ReadTheme(LauncherState *st,const TCHAR *id,C710ThemeInfo *info,i
             else if(!strcmp(k,"tray_text")&&ParseColorAscii(v,&c)){st->tray_text=c;st->tray_text_set=1;}
             else if(!strcmp(k,"menu_text")&&ParseColorAscii(v,&c)){st->menu_text=c;st->menu_text_set=1;}
             else if(!strcmp(k,"selection")&&ParseColorAscii(v,&c)){st->selection=c;st->selection_set=1;}
+            else if(!strcmp(k,"desktop_positions")&&C710DeskReadPositions(v,st->desk_pos))st->desk_custom=1;
+            else {static const char *roles[]={"button_text","pressed_text","title_text","window_text","selected_text","start_text","desktop_text","menu_text","tray_text","widget_text"};int j;for(j=0;j<10;j++)if(!strcmp(k,roles[j])){if(ParseColorAscii(v,&c)){st->text_colors[j]=c;st->text_set[j]=1;}else if(!strcmp(v,"auto"))st->text_set[j]=2;}}
         }
     }
     if(info)info->layout=layout;return valid;
 }
-static void C710ThemeOptions(LauncherState *st){C710ThemeInfo info;st->widget_mask=0;st->show_date=0;st->desktop_text=st->widget_text=RGB(255,255,255);st->widget_background=RGB(30,40,56);st->tray_text_set=st->menu_text_set=st->selection_set=0;
+static void C710ThemeOptions(LauncherState *st){C710ThemeInfo info;st->desk_custom=st->desk_edit=st->desk_focus=st->desk_items_open=0;st->desk_drag=st->desk_target=-1;ZeroMemory(st->text_set,sizeof(st->text_set));st->widget_mask=0;st->show_date=0;st->desktop_text=st->widget_text=RGB(255,255,255);st->widget_background=RGB(30,40,56);st->tray_text_set=st->menu_text_set=st->selection_set=0;
     C710ReadTheme(st,st->custom_theme[0]?st->custom_theme:GetThemeFolderName(st->active_theme),&info,1);
+    if(!st->desk_custom)C710DeskDefaults(st->desk_pos,st->widget_mask);
+    C710DeskLoadLocal(st);
+    if(st->desk_custom){int j;st->widget_mask=0;for(j=0;j<3;j++)if(st->desk_pos[j+8]>=0)st->widget_mask|=1<<j;}
     /* Metro tile geometry has no reserved widget column. */
-    if(st->active_theme==THEME_WIN8&&st->icon_size!=48)st->widget_mask=0;
+    if(!st->desk_custom&&st->active_theme==THEME_WIN8&&st->icon_size!=48)st->widget_mask=0;
 }
 static void C710DiscoverThemes(LauncherState *st){int i,j;TCHAR dir[MAX_PATH];WIN32_FIND_DATA fd;HANDLE h;st->custom_count=0;
     for(i=0;i<ROOT_COUNT&&st->custom_count<64;i++){

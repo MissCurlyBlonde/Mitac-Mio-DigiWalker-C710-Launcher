@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "C710_Arrange.h"
 
 #define SCREEN_W          320
 #define SCREEN_H          240
@@ -143,6 +144,9 @@ typedef struct {
     TCHAR custom_theme[48];C710ThemeInfo custom_list[64];int custom_count;
     int widget_mask,show_date,tray_text_set,menu_text_set,selection_set;
     COLORREF desktop_text,widget_text,widget_background,tray_text,menu_text,selection;
+    int desk_custom,desk_pos[11],desk_edit,desk_drag,desk_target,desk_focus,desk_items_open;
+    int text_set[10]; COLORREF text_colors[10];
+    HBITMAP selection_bitmap,menu_selection_bitmap,tray_strip;
     C710Task tasks[6];int task_count,task_page,tray_open;
     HBITMAP widget_panel,tray_panel,task_button;
     int ui_scale_pct;      /* 85, 100, 125 */
@@ -302,6 +306,7 @@ static void DeleteSafeBitmap(HBITMAP *phBmp) {
 static void FreeThemeBitmaps(LauncherState *st) {
     int i;
     if (!st) return;
+    DeleteSafeBitmap(&st->selection_bitmap);DeleteSafeBitmap(&st->menu_selection_bitmap);DeleteSafeBitmap(&st->tray_strip);
     DeleteSafeBitmap(&st->widget_panel);DeleteSafeBitmap(&st->tray_panel);DeleteSafeBitmap(&st->task_button);
     DeleteSafeBitmap(&st->skin.hWallpaper);
     DeleteSafeBitmap(&st->skin.hAvatar);
@@ -728,6 +733,9 @@ static void EnsureThemeSkinLoaded(LauncherState *st, HDC hdc) {
         if(!st->skin.hAvatar && ResolveSkinBmpPath(st,THEME_XP,_T("avatar_alex.bmp"),path_buf,MAX_PATH)) st->skin.hAvatar=LoadExternalBmpFile(st,path_buf);
         if(!st->skin.hAvatar) SkinLog(st,_T("OPTIONAL"),_T("avatar.bmp / avatar_alex.bmp"),"no XP avatar header");
     }
+    st->selection_bitmap=LoadThemeAsset(st,_T("desktop_selection.bmp"));
+    st->menu_selection_bitmap=LoadThemeAsset(st,_T("menu_selection.bmp"));
+    st->tray_strip=LoadThemeAsset(st,_T("tray_strip.bmp"));
     st->widget_panel=LoadThemeAsset(st,_T("widget_panel.bmp"));
     st->tray_panel=LoadThemeAsset(st,_T("tray_panel.bmp"));
     st->task_button=LoadThemeAsset(st,_T("task_button.bmp"));
@@ -1135,6 +1143,10 @@ static void ComputeDesktopGrid(const LauncherState *st, DesktopGridMetrics *m) {
 static void GetDesktopIconRect(const LauncherState *st, int index, RECT *out_cell, RECT *out_icon) {
     DesktopGridMetrics g;
     int r, c;
+    if(st->desk_custom && index>=0 && index<8){int r[4],t=st->active_theme==THEME_WIN8?st->taskbar_height:0,b=st->active_theme==THEME_WIN8?240:240-st->taskbar_height;
+        if(st->desk_pos[index]<0){SetRect(out_cell,0,0,0,0);SetRect(out_icon,0,0,0,0);return;}
+        C710DeskRect(index,st->desk_pos[index],t,b,r);SetRect(out_cell,r[0],r[1],r[2],r[3]);
+        SetRect(out_icon,r[0]+(r[2]-r[0]-st->icon_size)/2,r[1]+1,r[0]+(r[2]-r[0]-st->icon_size)/2+st->icon_size,r[1]+1+st->icon_size);return;}
     ComputeDesktopGrid(st, &g);
     if (index < 0) index = 0;
     c = index % g.cols;
@@ -1927,6 +1939,20 @@ static void QueryBatteryPercentString(TCHAR *out_buf, size_t max_chars) {
     out_buf[max_chars - 1] = 0;
 }
 
+/* Text roles: normal button, pressed button, title, window body, selected, Start.
+ * Automatic black/white chooses contrast from the rendered text region (no image decode). */
+static COLORREF C710AutoText(LauncherState *st,HDC dc,RECT r,COLORREF fallback){int i,j,n=0;unsigned long sum=0;
+    if(r.right<=r.left||r.bottom<=r.top)return fallback;
+#ifndef _WIN32_WCE
+    if(st->back_pixels&&dc==st->hBackDC)GdiFlush();
+#endif
+    for(j=0;j<3;j++)for(i=0;i<5;i++){int x=r.left+(r.right-r.left)*(2*i+1)/10,y=r.top+(r.bottom-r.top)*(2*j+1)/6;COLORREF c;
+        if(x<0||x>=SCREEN_W||y<0||y>=SCREEN_H)continue;
+        if(st->back_pixels&&dc==st->hBackDC){unsigned v=((unsigned short*)st->back_pixels)[(SCREEN_H-1-y)*SCREEN_W+x],rr=v>>11,gg=(v>>5)&63,bb=v&31;c=RGB((rr<<3)|(rr>>2),(gg<<2)|(gg>>4),(bb<<3)|(bb>>2));}else c=GetPixel(dc,x,y);
+        if(c!=CLR_INVALID){sum+=299*GetRValue(c)+587*GetGValue(c)+114*GetBValue(c);n++;}}
+    return n?(sum/n>=117000?RGB(0,0,0):RGB(255,255,255)):fallback;
+}
+static COLORREF C710Text(LauncherState *st,HDC dc,int role,RECT r,COLORREF fallback){return st->text_set[role]==1?st->text_colors[role]:st->text_set[role]==2||role<6?C710AutoText(st,dc,r,fallback):fallback;}
 static void DrawSkinOrGradientButton(HDC hdc, LauncherState *st, HBITMAP hBmpSkin,
                                      RECT rc, const TCHAR *text, int pressed,
                                      COLORREF c_top, COLORREF c_mid, COLORREF c_bot, COLORREF txt_col) {
@@ -1950,7 +1976,7 @@ static void DrawSkinOrGradientButton(HDC hdc, LauncherState *st, HBITMAP hBmpSki
     if (text && text[0]) {
         int off = pressed ? 1 : 0;
         SetBkMode(hdc, TRANSPARENT);
-        SetTextColor(hdc, txt_col);
+        {RECT tr={rc.left+6,rc.top+(h-11)/2,rc.right-4,rc.top+(h-11)/2+11};SetTextColor(hdc,C710Text(st,hdc,(pressed||hBmpSkin==st->skin.hBtnPressed)?1:0,tr,txt_col));}
         DrawEllipsizedText(hdc, rc.left + 6 + off, rc.top + ((h - 11) / 2) + off, w - 10, text);
     }
 }
@@ -2027,7 +2053,7 @@ static void DrawThemedWindowFrame(HDC hdc, LauncherState *st, const TCHAR *title
 
     SelectObject(hdc, st->hUiFontBold);
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, txt_col);
+    {RECT tr={r.left+5,r.top+3,rc_min.left-2,r.top+title_h};SetTextColor(hdc,C710Text(st,hdc,2,tr,txt_col));}
     DrawEllipsizedText(hdc, r.left + 5, r.top + 3, (rc_min.left - r.left) - 8, title);
 
     if (st->skin.hBtnMin && DrawBitmapSkin(hdc, st, st->skin.hBtnMin, rc_min.left, rc_min.top, rc_min.right - rc_min.left, rc_min.bottom - rc_min.top, 1)) {
@@ -2102,7 +2128,7 @@ static void DrawThemedWindowFrame(HDC hdc, LauncherState *st, const TCHAR *title
         const TCHAR *jumps[]={_T("WinLauncher"),_T("SD Card"),_T("Flash"),_T("..")} ;
         int i,top=body.top,rows=BrowserRows(top,body.bottom); TCHAR text[MAX_PATH+10];
         for(i=0;i<4;i++) CompactButton(hdc,st,SplitRect(body.left,body.right,top+2,20,i,4),jumps[i]);
-        SetTextColor(hdc,st->active_theme<=THEME_WIN7?RGB(18,26,42):RGB(232,240,255));
+        SetTextColor(hdc,C710Text(st,hdc,3,body,st->active_theme<=THEME_WIN7?RGB(18,26,42):RGB(232,240,255)));
         DrawEllipsizedText(hdc,body.left+4,top+25,body.right-body.left-8,st->browser_dir);
         for(i=0;i<rows && i+st->modal_scroll<st->browser_count;i++) {
             BrowserEntry *e=&st->browser_entries[i+st->modal_scroll];
@@ -2118,7 +2144,7 @@ static void DrawThemedWindowFrame(HDC hdc, LauncherState *st, const TCHAR *title
         TCHAR bat[16],line[96];MEMORYSTATUS ms;int i;
         const TCHAR *buttons[]={_T("Task Manager"),_T("System Info"),_T("Registry Editor"),_T("Screenshot"),_T("Bind Home Button")};
         ZeroMemory(&ms,sizeof(ms));ms.dwLength=sizeof(ms);GlobalMemoryStatus(&ms);QueryBatteryPercentString(bat,16);
-        SetTextColor(hdc,st->active_theme<=THEME_WIN7?RGB(18,26,42):RGB(232,240,255));
+        SetTextColor(hdc,C710Text(st,hdc,3,body,st->active_theme<=THEME_WIN7?RGB(18,26,42):RGB(232,240,255)));
         _sntprintf(line,95,_T("RAM: %lu / %lu MB free"),(unsigned long)(ms.dwAvailPhys/1048576),(unsigned long)(ms.dwTotalPhys/1048576));line[95]=0;
         DrawEllipsizedText(hdc,body.left+6,body.top+4,body.right-body.left-12,line);
         _sntprintf(line,95,_T("Battery: %s | Home: 0x%02X"),bat,st->home_key);line[95]=0;
@@ -2126,7 +2152,7 @@ static void DrawThemedWindowFrame(HDC hdc, LauncherState *st, const TCHAR *title
         for(i=0;i<5;i++) CompactButton(hdc,st,SplitRect(body.left+4,body.right-4,body.top+36+(i/2)*25,23,i%2,i==4?1:2),buttons[i]);
         DrawEllipsizedText(hdc,body.left+6,body.top+116,body.right-body.left-12,st->last_status);
     } else if(st->active_modal==MODAL_KEY_LEARN) {
-        SetTextColor(hdc,st->active_theme<=THEME_WIN7?RGB(18,26,42):RGB(232,240,255));
+        SetTextColor(hdc,C710Text(st,hdc,3,body,st->active_theme<=THEME_WIN7?RGB(18,26,42):RGB(232,240,255)));
         DrawEllipsizedText(hdc,body.left+6,body.top+12,body.right-body.left-12,_T("Press the desired hardware button."));
         DrawEllipsizedText(hdc,body.left+6,body.top+32,body.right-body.left-12,_T("Event or virtual key is saved."));
         DrawEllipsizedText(hdc,body.left+6,body.top+52,body.right-body.left-12,_T("Home returns to the desktop."));
@@ -2137,7 +2163,7 @@ static void DrawThemedWindowFrame(HDC hdc, LauncherState *st, const TCHAR *title
         if(count>MAX_ITEMS)count=MAX_ITEMS;
         for(i=0;i<count;i++) {RECT cell=SplitRect(body.left+4,body.right-4,body.top+4+(i/2)*row_h,row_h-3,i%2,2);
             CompactButton(hdc,st,cell,_T(""));DrawItemIcon(hdc,st,i,cell.left+5,cell.top+(row_h-3-18)/2,18,items[i].accent);
-            SetTextColor(hdc,RGB(255,255,255));DrawEllipsizedText(hdc,cell.left+27,cell.top+(row_h-3-11)/2,cell.right-cell.left-30,items[i].label);
+            SetTextColor(hdc,C710Text(st,hdc,0,cell,RGB(255,255,255)));DrawEllipsizedText(hdc,cell.left+27,cell.top+(row_h-3-11)/2,cell.right-cell.left-30,items[i].label);
         }
     }
 }
@@ -2156,13 +2182,14 @@ static void DrawSystemTray(HDC hdc, LauncherState *st, int bar_x, int bar_y, int
     _sntprintf(tray_buf,35,_T("%02d:%02d"),tm.wHour,tm.wMinute);if(st->tray_text_set)txt_col=st->tray_text;
     tray_buf[35] = 0;
 
-    if (!st->taskbar_skin_drawn) {
+    if (!DrawBitmapSkin(hdc,st,st->tray_strip,tray_x,tray_y,tray_w,tray_h,0) && !st->taskbar_skin_drawn) {
         DrawMultiStopGradientRect(hdc, tray_x, tray_y, tray_w, tray_h, bg_top, bg_bot, bg_bot, 1);
         DrawBevelFrame(hdc, tray_x, tray_y, tray_w, tray_h, RGB(180, 210, 245), RGB(20, 32, 52), 1);
     }
 
     SelectObject(hdc, st->hUiFont);
     SetBkMode(hdc, TRANSPARENT);
+    {RECT tr={tray_x,tray_y,tray_x+tray_w,tray_y+tray_h};txt_col=C710Text(st,hdc,8,tr,txt_col);}
     SetTextColor(hdc, txt_col);
     if(st->show_date && bar_h>=24){DrawEllipsizedText(hdc,tray_x+20,bar_y+1,tray_w-22,tray_buf);_sntprintf(tray_buf,35,_T("%02d/%02d"),tm.wDay,tm.wMonth);DrawEllipsizedText(hdc,tray_x+20,bar_y+12,tray_w-22,tray_buf);}
     else DrawEllipsizedText(hdc,tray_x+20,bar_y+(bar_h-11)/2,tray_w-22,tray_buf);
@@ -2204,7 +2231,7 @@ static void DrawCascadingStartMenu(HDC hdc, LauncherState *st, LauncherEntry *it
 
     if (st->active_theme==THEME_XP && header_h) {
         DrawBitmapSkin(hdc,st,st->skin.hAvatar,menu_x+4,menu_y+3,32,32,0);
-        SelectObject(hdc,st->hUiFontBold); SetBkMode(hdc,TRANSPARENT); SetTextColor(hdc,RGB(18,24,38));
+        SelectObject(hdc,st->hUiFontBold); SetBkMode(hdc,TRANSPARENT); {RECT tr={menu_x+42,menu_y+12,menu_x+menu_w-4,menu_y+25};SetTextColor(hdc,C710Text(st,hdc,7,tr,st->menu_text_set?st->menu_text:RGB(18,24,38)));}
         DrawEllipsizedText(hdc,menu_x+42,menu_y+12,menu_w-46,_T("Start"));
     } else if (header_h) {
         DrawMultiStopGradientRect(hdc, menu_x+2, menu_y+2, menu_w-4, 42, RGB(27,94,115), RGB(20,75,92), RGB(15,61,76), 1);
@@ -2238,11 +2265,11 @@ static void DrawCascadingStartMenu(HDC hdc, LauncherState *st, LauncherEntry *it
 
         if (sel) {
             RECT hi = { menu_x + 3, iy, menu_x + menu_w - 3, iy + row_h - 1 };
-            DrawMultiStopGradientRect(hdc, hi.left, hi.top, hi.right - hi.left, hi.bottom - hi.top,
+            if(!DrawBitmapSkin(hdc,st,st->menu_selection_bitmap,hi.left,hi.top,hi.right-hi.left,hi.bottom-hi.top,0)) DrawMultiStopGradientRect(hdc, hi.left, hi.top, hi.right - hi.left, hi.bottom - hi.top,
                                       (st->active_theme==THEME_SIMS?mood_colors[st->sims_moodlet]:RGB(78, 146, 236)), (st->active_theme==THEME_SIMS?mood_colors[st->sims_moodlet]:RGB(49, 106, 197)), (st->active_theme==THEME_SIMS?mood_colors[st->sims_moodlet]:RGB(32, 82, 168)), 1);
-            SetTextColor(hdc, RGB(255, 255, 255));
+            SetTextColor(hdc,C710Text(st,hdc,4,hi,RGB(255,255,255)));
         } else {
-            SetTextColor(hdc, st->menu_text_set?st->menu_text:RGB(18,24,38));
+            {RECT tr={menu_x+28,iy,menu_x+menu_w-3,iy+row_h};SetTextColor(hdc,C710Text(st,hdc,7,tr,st->menu_text_set?st->menu_text:RGB(18,24,38)));}
         }
 
         SetBkMode(hdc, TRANSPARENT);
@@ -2284,11 +2311,11 @@ static void DrawCascadingStartMenu(HDC hdc, LauncherState *st, LauncherEntry *it
             if (ry + sub_row_h > sy + sh - 1) break;
             if (ssel) {
                 RECT rhi = { sx + 3, ry, sx + sw - 3, ry + sub_row_h - 1 };
-                DrawMultiStopGradientRect(hdc, rhi.left, rhi.top, rhi.right - rhi.left, rhi.bottom - rhi.top,
+                if(!DrawBitmapSkin(hdc,st,st->menu_selection_bitmap,rhi.left,rhi.top,rhi.right-rhi.left,rhi.bottom-rhi.top,0)) DrawMultiStopGradientRect(hdc, rhi.left, rhi.top, rhi.right - rhi.left, rhi.bottom - rhi.top,
                                           (st->active_theme==THEME_SIMS?mood_colors[st->sims_moodlet]:RGB(64, 152, 242)), (st->active_theme==THEME_SIMS?mood_colors[st->sims_moodlet]:RGB(28, 114, 214)), (st->active_theme==THEME_SIMS?mood_colors[st->sims_moodlet]:RGB(20, 86, 174)), 1);
-                SetTextColor(hdc, RGB(255, 255, 255));
+                SetTextColor(hdc,C710Text(st,hdc,4,rhi,RGB(255,255,255)));
             } else {
-                SetTextColor(hdc, RGB(18, 24, 38));
+                {RECT tr={sx+7,ry,sx+sw-7,ry+sub_row_h};SetTextColor(hdc,C710Text(st,hdc,7,tr,st->menu_text_set?st->menu_text:RGB(18,24,38)));}
             }
             SetBkMode(hdc, TRANSPARENT);
             DrawEllipsizedText(hdc, sx + 7, ry + (sub_row_h - 10) / 2, sw - 14, cur->subitems[s].label);
@@ -2353,7 +2380,7 @@ static void DrawStartButton(HDC hdc, LauncherState *st, int x, int y, int w, int
     if (caption && caption[0]) {
         SelectObject(hdc, st->hUiFontBold);
         SetBkMode(hdc, TRANSPARENT);
-        SetTextColor(hdc, txt_col);
+        {RECT tr={x+4,y,x+w-2,y+h};SetTextColor(hdc,C710Text(st,hdc,5,tr,txt_col));}
         DrawEllipsizedText(hdc, x + 7 + (active ? 1 : 0), y + (h - 11) / 2 + (active ? 1 : 0), w - 10, caption);
     }
 }
@@ -2364,28 +2391,31 @@ static void RenderDesktopGridIcons(HDC hdc, LauncherState *st, LauncherEntry *it
     SelectObject(hdc, st->hUiFont);
     for (i = 0; i < count; ++i) {
         RECT cell, ic;
-        int sel = (!st->menu_open && st->selected_index == i);
+        int sel = (!st->menu_open && st->desk_focus && st->selected_index == i);
+        if(st->desk_custom&&st->desk_pos[i]<0)continue;
         GetDesktopIconRect(st, i, &cell, &ic);
 
         if (sel) {
+            int hi_bottom=ic.bottom+15<cell.bottom?ic.bottom+15:cell.bottom;
+            if(!DrawBitmapSkin(hdc,st,st->selection_bitmap,cell.left,cell.top,cell.right-cell.left,hi_bottom-cell.top,0)){
             HBRUSH hiBr = CreateSolidBrush(st->selection_set?st->selection:RGB(49, 106, 197));
             HPEN hiPen = CreatePen(PS_SOLID, 1, RGB(180, 220, 255));
             HBRUSH oBr = (HBRUSH)SelectObject(hdc, hiBr);
             HPEN oPen = (HPEN)SelectObject(hdc, hiPen);
-            Rectangle(hdc, cell.left, cell.top, cell.right, cell.bottom);
+            Rectangle(hdc, cell.left, cell.top, cell.right, hi_bottom);
             SelectObject(hdc, oBr);
             SelectObject(hdc, oPen);
             DeleteObject(hiPen);
-            DeleteObject(hiBr);
+            DeleteObject(hiBr);}
         }
 
         DrawItemIcon(hdc, st, i, ic.left, ic.top, ic.right - ic.left, items[i].accent);
 
         if (ic.bottom + 10 <= cell.bottom) {
             SetBkMode(hdc, TRANSPARENT);
-            if (!sel) { SetTextColor(hdc, RGB(12, 16, 24));
+            if (!sel && st->text_set[6]!=2) { SetTextColor(hdc, RGB(12, 16, 24));
                 DrawEllipsizedText(hdc, cell.left + 4, ic.bottom + 2, (cell.right - cell.left) - 6, items[i].label); }
-            SetTextColor(hdc, st->desktop_text);
+            {RECT tr={cell.left,ic.bottom,cell.right,ic.bottom+12};SetTextColor(hdc,sel?C710Text(st,hdc,4,tr,st->desktop_text):C710Text(st,hdc,6,tr,st->desktop_text));}
             DrawEllipsizedText(hdc, cell.left + 3, ic.bottom + 1, (cell.right - cell.left) - 5, items[i].label);
         }
     }
@@ -2480,7 +2510,7 @@ static void RenderWindows7(HDC hdc, LauncherState *st) {
 
     DrawTaskbarBase(hdc, st, bar_y, bar_h, RGB(34, 78, 132), RGB(18, 46, 82), RGB(10, 26, 52));
 
-    for (i = 0; i < count && !st->task_count && !st->win_minimized; ++i) {
+    for (i = 0; i < count && !st->desk_custom && !st->task_count && !st->win_minimized; ++i) {
         int isz = (st->icon_size > 20) ? 18 : st->icon_size;
         int step = isz + 4;
         int ix = ix_start + i * step;
@@ -2517,7 +2547,7 @@ static void RenderWindows8(HDC hdc, LauncherState *st) {
                     RGB(0, 174, 238), RGB(0, 142, 202), RGB(0, 112, 168), RGB(255, 255, 255));
     DrawSystemTray(hdc, st, 0, 0, bar_h, RGB(255, 255, 255), RGB(12, 18, 54), RGB(8, 12, 38));
 
-    if(st->icon_size==48) { RenderDesktopGridIcons(hdc,st,items,count); C710DrawWidgets(st,hdc); if(st->menu_open) DrawCascadingStartMenu(hdc,st,items,count,SCREEN_H-4); return; }
+    if(st->desk_custom||st->icon_size==48) { RenderDesktopGridIcons(hdc,st,items,count); C710DrawWidgets(st,hdc); if(st->menu_open) DrawCascadingStartMenu(hdc,st,items,count,SCREEN_H-4); return; }
     SelectObject(hdc, st->hUiFont);
     for (i = 0; i < count; ++i) {
         int col = i / 2;
@@ -2537,7 +2567,7 @@ static void RenderWindows8(HDC hdc, LauncherState *st) {
 
         DrawItemIcon(hdc, st, i, x + (tile_w - isz) / 2, y + (tile_h - isz - 14) / 2, isz, items[i].accent);
         SetBkMode(hdc, TRANSPARENT);
-        SetTextColor(hdc, RGB(255, 255, 255));
+        {RECT tr={x+6,y+tile_h-15,x+tile_w-4,y+tile_h};SetTextColor(hdc,C710Text(st,hdc,6,tr,st->desktop_text));}
         DrawEllipsizedText(hdc, x + 6, y + tile_h - 15, tile_w - 10, items[i].label);
     }
 
@@ -2549,7 +2579,7 @@ static int FluentDockStart(const LauncherState *st) {
     int slot = (st->icon_size > 18 ? 16 : st->icon_size) + 6;
     int available = SCREEN_W - 94;
     int width = (n + 1) * slot;
-    if(st->task_count||st->win_minimized)return 1;
+    if(st->desk_custom||st->task_count||st->win_minimized)return 1;
     if (width > available) width = available;
     return (available - width) / 2 + 2;
 }
@@ -2586,7 +2616,7 @@ static void RenderWindows11(HDC hdc, LauncherState *st) {
     DrawStartButton(hdc, st, start_x, bar_y + 2, isz + 4, bar_h - 4, _T(""), st->menu_open || st->start_pressed,
                     RGB(96, 178, 255), RGB(56, 134, 232), RGB(34, 92, 184), RGB(255, 255, 255));
 
-    for (i = 0; i < count && !st->task_count && !st->win_minimized; ++i) {
+    for (i = 0; i < count && !st->desk_custom && !st->task_count && !st->win_minimized; ++i) {
         int ix = start_x + (i + 1) * slot_w + 2;
         int iy = bar_y + (bar_h - isz) / 2;
         if (ix + isz > SCREEN_W - 84) break;
@@ -2617,6 +2647,7 @@ static void RenderFrame(LauncherState *st, HDC targetDC, const RECT *dirty) {
     else                                     RenderWindows11(st->hBackDC, st);
 
     C710DrawTasks(st,st->hBackDC);
+    C710DrawArrange(st,st->hBackDC);
     if(st->tray_open)C710DrawTrayPopup(st,st->hBackDC);
     if (st->active_modal != MODAL_NONE && !st->win_minimized) {
         const TCHAR *wtitle = _T("Window");
@@ -2847,12 +2878,20 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             }
             if (wParam == VK_ESCAPE) {
                 if (st->active_modal != MODAL_NONE) {st->active_modal = MODAL_NONE;FreeBrowser(st);SyncHomeTimer(st,hwnd);}
-                else if(st->tray_open) st->tray_open=0;
+                else if(st->tray_open) {st->tray_open=0;st->desk_items_open=0;}
                 else if (st->submenu_open) st->submenu_open = 0;
                 else st->menu_open = !st->menu_open;
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
+            if(st->desk_custom&&!st->menu_open&&!st->tray_open&&(st->active_modal==MODAL_NONE||st->win_minimized)&&(wParam==VK_UP||wParam==VK_DOWN||wParam==VK_LEFT||wParam==VK_RIGHT)){
+                int i,step=(wParam==VK_LEFT||wParam==VK_UP)?-1:1,cur=(st->selected_index>=0&&st->selected_index<8)?st->desk_pos[st->selected_index]:-1;
+                if(st->desk_edit)return 0;st->desk_focus=1;if(cur<0)cur=step>0?14:0;
+                for(i=1;i<=15;i++){int j,slot=(cur+step*i+30)%15;for(j=0;j<8;j++)if(st->desk_pos[j]==slot){st->selected_index=j;InvalidateRect(hwnd,NULL,FALSE);return 0;}}
+                return 0;
+            }
+            if (wParam == VK_UP || wParam == VK_DOWN || wParam == VK_LEFT || wParam == VK_RIGHT) st->desk_focus=1;
+            if(st->desk_edit && wParam==VK_RETURN)return 0;
             if (wParam == VK_UP) {
                 if (st->active_modal == MODAL_THEME_PICKER) {
                     st->selected_index = (st->selected_index + C710ThemeCount(st) - 1) % C710ThemeCount(st);st->modal_scroll=(st->selected_index/6)*6;
@@ -2912,7 +2951,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 return 0;
             }
             if (wParam == VK_RETURN) {
-                ActivateSelection(st, hwnd);
+                if(!st->desk_custom||st->menu_open||st->active_modal!=MODAL_NONE||(st->selected_index>=0&&st->selected_index<8&&st->desk_pos[st->selected_index]>=0)) ActivateSelection(st, hwnd);
                 return 0;
             }
             break;
@@ -2967,6 +3006,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 }
             }
 
+            if(st->desk_edit&&!st->tray_open&&!st->menu_open&&(st->active_modal==MODAL_NONE||st->win_minimized)){int t,b;C710DeskBounds(st,&t,&b);if(y>=t&&y<b){st->desk_drag=C710DeskHit(st,x,y);st->desk_target=st->desk_drag>=0?st->desk_pos[st->desk_drag]:-1;if(st->desk_drag>=0)SetCapture(hwnd);return 0;}}
             if (StartHit(st, x, y, bar_h)) {
                 st->start_pressed = 1;
                 InvalidateRect(hwnd, NULL, FALSE);
@@ -2976,6 +3016,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         }
 
         case WM_MOUSEMOVE: {
+            if(st&&st->desk_edit&&st->desk_drag>=0){int x=(short)LOWORD(lParam),y=(short)HIWORD(lParam),t=C710DeskTarget(st,x,y,st->desk_drag);if(t!=st->desk_target){st->desk_target=t;InvalidateRect(hwnd,NULL,FALSE);}return 0;}
             if (st && st->dragging_win && (wParam & MK_LBUTTON)) {
                 int x = (short)LOWORD(lParam);
                 int y = (short)HIWORD(lParam);
@@ -3003,6 +3044,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             int was_start_pressed;
 
             if (!st) break;
+            if(st->desk_edit&&st->desk_drag>=0){int id=st->desk_drag,t=C710DeskTarget(st,x,y,id),top,bot;st->desk_drag=-1;C710DeskBounds(st,&top,&bot);if(t>=0||(x>=0&&x<320&&y>=0&&y<240&&(y<top||y>=bot))){int old[11];memcpy(old,st->desk_pos,sizeof(old));if(!C710DeskPlace(st->desk_pos,id,t)){MessageBox(hwnd,_T("No room here. Try another grid cell."),_T("Desktop"),MB_OK);}else if(!C710DeskSave(st)){memcpy(st->desk_pos,old,sizeof(old));MessageBox(hwnd,_T("Could not save arrangement."),_T("Desktop"),MB_OK);}}if(GetCapture()==hwnd)ReleaseCapture();InvalidateRect(hwnd,NULL,FALSE);return 0;}
             if (GetCapture() == hwnd) ReleaseCapture();
             bar_h = ClampTaskbarHeight(st->taskbar_height);
             if(st->caption_click){st->caption_click=0;return 0;}
@@ -3092,6 +3134,7 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 return 0;
             }
 
+            if(st->desk_edit){InvalidateRect(hwnd,NULL,FALSE);return 0;}
             if (was_start_pressed ||
                 StartHit(st, x, y, bar_h)) {
                 st->menu_open = !st->menu_open;
@@ -3182,7 +3225,9 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 if (count > MAX_ITEMS) count = MAX_ITEMS;
                 for (i = 0; i < count; ++i) {
                     RECT cell, ic;
-                    if(st->active_theme==THEME_WIN8 && st->icon_size!=48) {int th=(SCREEN_H-(bar_h+4)-12)/2;int xx=10+(i/2)*112-st->metro_scroll_x,yy=bar_h+4+(i%2)*(th+6);SetRect(&cell,xx,yy,xx+104,yy+th);}else GetDesktopIconRect(st, i, &cell, &ic);
+                    if(st->desk_custom&&st->desk_pos[i]<0)continue;
+                    if(!st->desk_custom&&st->active_theme==THEME_WIN8 && st->icon_size!=48) {int th=(SCREEN_H-(bar_h+4)-12)/2;int xx=10+(i/2)*112-st->metro_scroll_x,yy=bar_h+4+(i%2)*(th+6);SetRect(&cell,xx,yy,xx+104,yy+th);}else GetDesktopIconRect(st, i, &cell, &ic);
+                    if(st->desk_custom&&ic.bottom+15<cell.bottom)cell.bottom=ic.bottom+15;
                     if (PtInRectInclusive(cell, x, y)) {
                         st->selected_index = i;
                         ActivateSelection(st, hwnd);
@@ -3193,6 +3238,8 @@ static LRESULT CALLBACK C710WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             break;
         }
 
+        case WM_CANCELMODE:
+            if(st){st->desk_drag=-1;st->dragging_win=0;if(GetCapture()==hwnd)ReleaseCapture();InvalidateRect(hwnd,NULL,FALSE);}break;
         case WM_PAINT: {
             PAINTSTRUCT ps;
             HDC hdc = BeginPaint(hwnd, &ps);
