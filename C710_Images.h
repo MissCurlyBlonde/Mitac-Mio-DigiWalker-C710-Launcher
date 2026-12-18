@@ -75,7 +75,8 @@ static HBITMAP C710DecodeOther(LauncherState *st,const unsigned char *raw,DWORD 
 static int C710DrawAlpha(LauncherState *st,HDC dc,HBITMAP bmp,int x,int y,int w,int h,int use_key) {
     int i,xx,yy,l,t,r,b,sx,sy,region;RECT clip; C710AlphaAsset *a;unsigned xmap[SCREEN_W];
     if(!bmp)return -1;
-    for(i=0;i<32&&c710_alpha[i].bmp!=bmp;i++);if(i==32)return -1;
+    for(i=0;i<32&&c710_alpha[i].bmp!=bmp;i++){}
+    if(i==32)return -1;
     a=&c710_alpha[i];
     if(a->legacy&&!use_key)return -1; /* fast GDI opaque path */
     if(!a->legacy&&!a->a)return -2; /* opaque native image, never key magenta */
