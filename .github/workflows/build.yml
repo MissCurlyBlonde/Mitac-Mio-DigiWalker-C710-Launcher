@@ -3,7 +3,7 @@ name: Build C710 programs
 # Builds every .c file in the repository root into an .exe with the same name:
 #   C710auto.c  ->  C710auto.exe   (the launcher)
 #   C710view.c  ->  C710view.exe   (the picture viewer)
-# Also builds a clean ARMv4 CELLCORE.DLL stub for IBM J9 Java on Windows CE 4.20.
+# If a file with the same name and .rc exists (C710auto.rc + C710auto.ico) the icon is added.
 
 on:
   push:
@@ -44,6 +44,7 @@ jobs:
               fi
             fi
             echo "Building $f -> out/$n.exe"
+            # one program failing must not throw away the ones that built fine
             if arm-mingw32ce-gcc -O2 -static-libgcc -o "out/$n.exe" "$f" $res; then
               arm-mingw32ce-strip "out/$n.exe" || true
             else
@@ -51,32 +52,6 @@ jobs:
               failed="$failed $f"
             fi
           done
-
-          cat << 'EOF' > /tmp/cellcore.c
-          #include <windows.h>
-          BOOL WINAPI DllMain(HANDLE hInst, DWORD reason, LPVOID reserved) {
-              (void)hInst; (void)reason; (void)reserved;
-              return TRUE;
-          }
-          long WINAPI cell_ord_1(void) { return 0x80004001L; }
-          long WINAPI cell_ord_130(void) { return 0x80004001L; }
-          EOF
-
-          cat << 'EOF' > /tmp/cellcore.def
-          LIBRARY CELLCORE
-          EXPORTS
-              cell_ord_1 @1 NONAME
-              cell_ord_130 @130 NONAME
-          EOF
-
-          echo "Building out/CELLCORE.DLL"
-          if arm-mingw32ce-gcc -O2 -shared -s -o "out/CELLCORE.DLL" /tmp/cellcore.c /tmp/cellcore.def; then
-            echo "CELLCORE.DLL built successfully"
-          else
-            echo "::error::CELLCORE.DLL failed to build"
-            failed="$failed CELLCORE.DLL"
-          fi
-
           ls -l out
           if [ -n "$failed" ]; then
             echo "These programs failed to build:$failed"
