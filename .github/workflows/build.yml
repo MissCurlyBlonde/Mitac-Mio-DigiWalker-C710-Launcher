@@ -52,6 +52,15 @@ jobs:
               failed="$failed $f"
             fi
           done
+          if [ -f "Tools/cellcore.c" ] && [ -f "Tools/cellcore.def" ]; then
+            echo "Building Tools/cellcore.c -> out/CELLCORE.DLL"
+            if arm-mingw32ce-gcc -O2 -shared -static-libgcc -o "out/CELLCORE.DLL" "Tools/cellcore.c" "Tools/cellcore.def"; then
+              arm-mingw32ce-strip "out/CELLCORE.DLL" || true
+            else
+              echo "::error::CELLCORE.DLL failed to build"
+              failed="$failed CELLCORE.DLL"
+            fi
+          fi
           ls -l out
           if [ -n "$failed" ]; then
             echo "These programs failed to build:$failed"
