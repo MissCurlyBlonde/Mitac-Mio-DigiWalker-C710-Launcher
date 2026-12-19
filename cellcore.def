@@ -1,0 +1,4 @@
+LIBRARY CELLCORE
+EXPORTS
+    cell_ord_1 @1 NONAME
+    cell_ord_130 @130 NONAME
