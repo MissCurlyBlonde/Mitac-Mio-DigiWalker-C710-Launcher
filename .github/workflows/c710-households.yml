@@ -2,9 +2,10 @@ name: C710 Households
 on:
   workflow_dispatch:
   push:
-    branches: [sims-development]
+    branches: [Mio-C710-Sims-Game-Development]
     paths:
       - Households/C710_Sims.zip
+      - Households/C710_Sims.c
       - .github/workflows/c710-households.yml
 permissions:
   contents: read
@@ -17,7 +18,9 @@ jobs:
           sparse-checkout: |
             Households
       - name: Extract complete sources
-        run: unzip -q Households/C710_Sims.zip 'C710_Sims/Source/*'
+        run: |
+          unzip -q Households/C710_Sims.zip 'C710_Sims/Source/*'
+          cp Households/C710_Sims.c C710_Sims/Source/C710_Sims.c
       - name: Install pinned CE toolchain
         run: |
           set -eu
