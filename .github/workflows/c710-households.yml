@@ -6,6 +6,7 @@ on:
     paths:
       - Households/C710_Sims.zip
       - Households/C710_Sims.c
+      - Households/C710_Sims.exe
       - .github/workflows/c710-households.yml
 permissions:
   contents: read
@@ -13,7 +14,7 @@ jobs:
   arm9:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           sparse-checkout: |
             Households
@@ -32,10 +33,23 @@ jobs:
       - name: Build ARMv4T release
         working-directory: C710_Sims/Source
         run: bash build.sh
+      - name: Verify the shipped game when building the packaged source
+        run: |
+          set -eu
+          sha256sum C710_Sims/Source/C710_Sims.exe Households/C710_Sims.exe
+          unzip -p Households/C710_Sims.zip C710_Sims/Source/C710_Sims.c > "$RUNNER_TEMP/packaged.c"
+          if cmp -s "$RUNNER_TEMP/packaged.c" Households/C710_Sims.c; then
+            unzip -p Households/C710_Sims.zip C710_Sims/C710_Sims.exe > "$RUNNER_TEMP/packaged.exe"
+            cmp "$RUNNER_TEMP/packaged.exe" Households/C710_Sims.exe
+            cmp C710_Sims/Source/C710_Sims.exe Households/C710_Sims.exe
+            echo "Verified identical ARM executables in the ZIP, repository and build." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Standalone source changed since packaging. This build is a development artifact." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Test release, saves, rendering, poses and recorder on host
         working-directory: C710_Sims/Source
         run: bash bench/run.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: C710-Windows-CE
           path: C710_Sims/Source/*.exe
