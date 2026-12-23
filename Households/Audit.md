@@ -8,7 +8,7 @@ The test target is an ARM920T Windows CE 4.2 Mio. The build targets ARMv4T using
 
 ## Hardware checks
 
-* The device dossier captured 50,744 KiB of physical RAM, 34,824 KiB free and 29,888 KiB free in a 32 MiB address space. These were point-in-time figures. The game PE image spans 7,557,120 bytes including static arrays. The graphics driver allocates additional DIB memory. A module's mapped size and resident RAM can differ considerably.
+* The device dossier captured 50,744 KiB of physical RAM, 34,824 KiB free and 29,888 KiB free in a 32 MiB address space. These were point-in-time figures. The game PE image spans 12,267,520 bytes including static arrays. The graphics driver allocates additional DIB memory. A module's mapped size and resident RAM can differ considerably.
 * 394 MHz is the supplied nominal value. The dossier's PLL-derived figure assumes an input clock. That same report predicts a 34 MHz USB clock despite working USB. A register snapshot without the verified reference crystal cannot establish the running clock. No tuning depends on that estimate.
 * 30 × 1.4681 equals 44.043 decoded frames per second for that specific CorePlayer benchmark. 1.94 Mbit/s is about 242,500 bytes/s in decimal units. Neither number establishes a general SD, GDI, USB or game limit. Playback uses a compressed bitstream and different rendering paths. A 20 Hz timer allows 50 ms for work. Windows CE can coalesce delayed timer messages. The on-device meter counts newly rendered live frames. Slower devices can advance simulation more slowly. No hardware FPS is guaranteed.
 * A packed 320 × 240 × 16-bit image is 153,600 bytes. Each row is 640 bytes and already DWORD aligned. One complete image copy at 20 Hz moves 3,072,000 bytes/s of payload. A DIB transfer, presentation, alpha blends, reads and driver traffic cost more. The renderer caches light plates and unchanged actor poses. Display setup probes RGB565, then supports bottom-up and RGB555 fallbacks with GDI. No raw display address is used.
@@ -23,7 +23,7 @@ The rig has 15 segments, a continuous pelvis and independent arm and leg chains.
 
 ## Verification and reproducibility
 
-See QA.txt for the ARM build and tests. The host checks include all room layouts, interaction sequences, setting persistence and reset, corrupt-save fallback, cancellation on pen drift, hardware exit keys, bottom-up and RGB555 paths, 65,000 simulation ticks, 6,000 randomized touch iterations, all 153,600 pose combinations, taskbar state restoration and recorder failure. Test cases do not establish native driver timing. The Windows 11 WMDC transport, physical audio, actual memory headroom and the storage utility require physical testing.
+See QA.txt for the ARM build and tests. The host checks include all room layouts, interaction sequences, setting persistence and reset, corrupt-save fallback, cancellation on pen drift, hardware exit keys, bottom-up and RGB555 paths, 65,000 simulation ticks, 6,000 randomized touch iterations, 202,752 pose combinations including idle phases, taskbar state restoration and recorder failure. Test cases do not establish native driver timing. The Windows 11 WMDC transport, physical audio, actual memory headroom and the storage utility require physical testing.
 
 The demonstration MP4 is a scripted recording of the C renderer at its target cadence. It runs on the host computer. The game contains no pre-rendered video dependency.
 
@@ -34,3 +34,24 @@ Six Keys to Christmas has six branching letters with two playable stages each. E
 The visual review covered stage positions, character lighting, animation, the native HUD, social screens, career and story screens, and the final sheet in Screens.png. At the lodge, default centers are x 48, 93, 142, 178, 227 and 272. Room edits trigger a new search for free positions. The internal articulated bodies have 48 by 66 source pixels. The wardrobe's magnified view shows softer fabric detail than the higher-resolution portrait art. Balanced and Quality use a bounded contrast pass on opaque pose interiors and directional edge lighting. Fast skips these effects. The three modes share the same 4-bit pixel coverage.
 
 The host tests exercise all 64 choices of routes, all three endings, saves during both stages and the finale, cancellation, the 30 ordered invitation pairings, 18 party setups, promotion payouts and both permanent benefits. The cached-pose test compares 480 pairs of views and outfits and verifies identical alpha coverage. These are host observations. No speed measurement here is a physical-device result.
+
+## Last Call at the Stag
+
+This build uses a shared high-resolution RGB565 material chart for the face, clothing and exposed limbs. The original front and rear views in the supplied Cast.png artwork are registered to the existing joint map. Side and three-quarter views project material detail onto their own five-view silhouettes and use the matching profile art. The final sampler uses the same filter over the full body. The coarser 48 × 66 pose mask still controls coverage, soft tissue and hidden joint caps. A tight zoom can reveal this limit, particularly at bent joints and near the fingertips.
+
+The pelvis is continuous. Its child chains follow the hip sockets. The spine carries the shoulders and neck. Overlapping caps, fixed-point joint matrices and precomputed foot targets keep the chains together. The exhaustive test checks the 14 joints in each pose before compositing, then checks the connected silhouette at two alpha thresholds. It measures geometry and color variation. Natural movement and likeness still require human judgment. Motion.png shows paired 1:1 crops from the prior release and this build, with the same pose settings.
+
+At most one screen-sized actor pass per man is retained for reuse. Lighting, mirror, dimensions, clipping position, outfit, pose and brightness invalidate it. Active springs bypass the cache. It stores coverage separately, so a moving background remains visible. The added storage is about 312 KiB. The last executable has 1,060,260 bytes of BSS. This includes static buffers. No runtime image decoding, GPU or loose art files are required.
+
+The household scheduler scores room objects by need, occupancy, travel, time, mood and preference. A room change transfers a character to its entry position. Local walking uses the six-by-six floor plan. Touching a skill row starts a practice session at an available object. Canceling early gives no training XP. Timed moodlets, pair history, skill XP, dialogue and chapter state use new C710_Stag save slots.
+
+Two campaigns share the world. The tests enumerate all 64 main routes for each, plus Last Call's six optional event choices. Host touch tests cover every combination of three tones across three exchanges, interrupted and restored conversations, fast-forward reading pace, the practice screen, and cache comparisons against freshly drawn pixels.
+
+## Renderer timing experiment
+
+The host timing comparison used 500 frames per condition, three runs and the median per condition. Values below are CPU microseconds per frame, averaged over four rooms and three quality settings. The baseline uses the new material chart without the screen-sized cache. The test focuses on repeating idle and wash poses. It excludes device display transfers, audio, card I/O, and active spring bursts. It is a host optimization result only.
+
+| Cast on screen | Before caching | With caching | CPU time saved |
+| --- | ---: | ---: | ---: |
+| 1 | 249.4 | 207.2 | 16.9% |
+| 6 | 879.1 | 433.7 | 50.7% |
