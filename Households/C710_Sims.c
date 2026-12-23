@@ -8,6 +8,8 @@
  * ===== persistence.inc =====  saves and companion input
  * ===== render.inc =====  rendering and atmospheric effects
  * ===== interface.inc =====  touchscreen menus
+ * ===== winter.inc =====  Six Keys to Christmas, scrapbook and Gift Match
+ * ===== careers.inc =====  progression and work styles
  * ===== input.inc =====  game loop
  * ===== main.inc =====  WinMain
  */
@@ -12783,7 +12785,7 @@ typedef struct {
 } AppState;
 static AppState app;
 static int redraw=1;
-enum { SCREEN_PLAY, SCREEN_MOTION, OPTIONS, MAP, PEOPLE, TASKS, DRESS, BUILD, SHOP, SAVES, CONSOLE, EXIT_GAME, SOCIAL, PAIR, STORY, GUIDE, NIGHT };
+enum { SCREEN_PLAY, SCREEN_MOTION, OPTIONS, MAP, PEOPLE, TASKS, DRESS, BUILD, SHOP, SAVES, CONSOLE, EXIT_GAME, SOCIAL, PAIR, STORY, GUIDE, NIGHT, CAREERS, WINTER, LETTER, SCRAPBOOK, GIFTS, LETTERBOX };
 #define ASSET_TRANSPARENT_565 0x07e0
 #define ASSET_A4(row,n) (((row)[(n)>>1] >> (((n)&1)*4)) & 15u)
 enum { AUDIO_IDLE, AUDIO_PLAYING, AUDIO_COOLDOWN };
@@ -117027,6 +117029,9 @@ typedef struct {
  int minutes,day,funds,active,gfx,volume,brightness,autoPlay,speed,season,weather;
  int links[6][6],hearts[6][6],party,completed,reward,dates[6][6],poster,after;uint8_t heat[6][6],nights[6][6];
  Space rooms[NROOM];Actor cast[NC];
+ uint16_t shiftsDone[NC],bestMatch,prizeDay;
+ uint8_t workStyle[NC],letters[NC],sceneMan,hostId,ending;
+ uint8_t invite[NC],askedToday[NC];
 } Game;
 static Game g;
 static Tissue spring[6];
@@ -117103,8 +117108,21 @@ static int vacant(int i,int room,int at){
  }
  return best;
 }
-static void resetActor(Actor *a,int cell){
+static void idleActor(Actor *a,int cell){
+ if(g.sceneMan&&a==g.cast+(g.sceneMan==7?g.hostId:g.sceneMan-1))g.sceneMan=0;
  a->goal=a->cell=a->next=cell;a->progress=a->phase=0;a->target=a->other=NO;a->task=WAIT;a->ticks=68;
+}
+/* Release both sockets together on cancellation, travel or a change of partner.
+   Queued solo tasks resume on the next idle tick. */
+static void resetActor(Actor *a,int cell){
+ if(a->other<NC){
+  Actor *b=g.cast+a->other;
+  if(b!=a&&b->other<NC&&g.cast+b->other==a){
+   idleActor(b,b->cell);
+   b->ticks=18;
+  }
+ }
+ idleActor(a,cell);
 }
 static void visit(int i,int r,int at){
  Actor *a=&g.cast[i];a->room=r;resetActor(a,vacant(i,r,at));a->view=0;a->flip=0;
@@ -117126,12 +117144,33 @@ static void fresh(void){
 }
 /* Shared tastes (sport, nightlife, food, outdoors, art, games).
    Compatibility nudges the rate of connection. Every pair can progress. */
+static const unsigned tastes[]={1|4|8,16|8|2,32|4|16,4|2|32,1|2|4,1|8|16};
 static int chemistry(int i,int j){
- static const unsigned tastes[]={1|4|8,16|8|2,32|4|16,4|2|32,1|2|4,1|8|16};
  unsigned mask=tastes[i]&tastes[j];
  int common=0;
  while(mask){common+=mask&1;mask>>=1;}
  return ClampInt(9+common*8+g.links[i][j]/5+g.hearts[i][j]/4+g.heat[i][j],0,100);
+}
+/* A second date can be his idea. No interruption or clock penalty.
+   One invitation per played man per day. Acceptance still uses the shared
+   two-actor route, time and romance requirements of a regular date. */
+static const uint8_t dateVenue[NC]={28,16,12,23,14,15};
+static void inviteFrom(int i,int j){
+ if(i==j||g.askedToday[i]||g.invite[i]||!(g.dates[i][j]&8))return;
+ if(g.links[i][j]<16||g.hearts[i][j]<8||g.cast[j].needs[1]<15)return;
+ g.invite[i]=j+1;g.askedToday[i]=1;
+}
+static void morningNotes(void){
+ if(!g.autoPlay||g.sceneMan||g.minutes<480||g.minutes>=1320)return;
+ int i=g.active,choiceMan=-1,best=0;
+ if(g.invite[i]||g.askedToday[i])return;
+ for(int k=0;k<NC;k++){
+  int j=(i+k+g.day)%NC;
+  if(j==i||!(g.dates[i][j]&8)||g.cast[j].needs[1]<15||g.links[i][j]<16)continue;
+  int score=chemistry(i,j)+g.hearts[i][j]/2;
+  if(score>best){choiceMan=j;best=score;}
+ }
+ if(choiceMan>=0)inviteFrom(i,choiceMan);
 }
 static int nightGoal(int task){return ((int[]){0,25,40,55,70})[task-GLANCE];}
 static const char *nightLock(int i,int j,int task){
@@ -117147,7 +117186,7 @@ static void toggleHours(void){
   for(int i=0;i<6;i++){
    Actor *a=g.cast+i;
    if(a->outfit>=6)a->outfit=1;
-   if(a->task>=GLANCE||a->task==POSE_FOR_TWO)resetActor(a,a->cell);
+   if(a->task>=GLANCE)resetActor(a,a->cell);
   }
   g.poster=0;trial=1;
  }
@@ -117163,13 +117202,54 @@ static int occupied(int i,int r,int id){
  for(int k=0;k<6;k++)if(k!=i&&g.cast[k].room==r&&g.cast[k].target==id)return 1;
  return 0;
 }
+static int pairedAction(int t){
+ return t==TALK||t==FLIRT||t==TEASE||t==DATE||t==KISS||t==SLOW||(t>=GLANCE&&t<=STAY);
+}
+static void unavailable(int i,const char *reason){
+ Actor *a=g.cast+i;
+ if(a->task==WAIT&&a->ticks<=0){a->ticks=120;return;}
+ if(i==g.active)ShowToast(reason);
+}
+/* Staggered cast marks project to 142, 178, 93, 227, 48, 272 pixels.
+   Pick a reachable alternative when the player has redecorated the lodge. */
+static void partyMarks(int host){
+ static const uint8_t marks[NC]={20,21,25,28,24,29};
+ int used[TILE]={0},castAt[NC];
+ for(int j=0;j<NC;j++){
+  int slot=marks[j],best=10000;
+  for(int cell=0;cell<TILE;cell++){
+   if(used[cell]||block(&g.rooms[17],cell,-1))continue;
+   int score=dist(cell,marks[j])*10;
+   for(int k=j+1;k<NC;k++)if(cell==marks[k])score+=70;
+   for(int k=0;k<j;k++){
+    int u=castAt[k];
+    int diff=abs((2*(cell%6)-5)*400/(9-cell/6)-(2*(u%6)-5)*400/(9-u/6));
+    if(diff<110)score+=(110-diff)*2;
+   }
+   if(score<best){best=score;slot=cell;}
+  }
+  if(best==10000)slot=23;
+  used[slot]=1;castAt[j]=slot;
+ }
+ for(int j=0;j<NC;j++){
+  int i=(j+host)%NC;
+  Actor *a=g.cast+i;
+  if(j)visit(i,17,castAt[j]);
+  idleActor(a,castAt[j]);memset(spring+i,0,sizeof(Tissue));
+  a->task=j?DANCE:PARTY;a->ticks=j?230:duration(PARTY);
+  a->phase=(3*j)&15;a->view=j%3==0?0:1;a->flip=castAt[j]%6<3;
+ }
+}
 static void order(int i,int t,int id,int partner){
+ if((unsigned)i>=NC||(unsigned)t>STAY||t==POSE_FOR_TWO)return;
+ if(pairedAction(t)&&((unsigned)partner>=NC||partner==i||id>=0))return;
  Actor *a=&g.cast[i];int r=a->room,k=-1;
  if(id==-1)switch(t){
- case EAT:case COOK:k=t==EAT?9:5;r=homes[i];if(locate(r,k)<0)k=t==EAT?0:7;break;
+ case EAT:r=homes[i];k=locate(r,9)>=0?9:locate(r,0)>=0?0:6;break;
+ case COOK:r=homes[i];k=5;break;
  case WASH:r=8+homes[i];k=13;break;
  case SLEEPING:r=2+i;k=10;break;
- case JOB:r=careers[i];k=(int[]){17,20,18,-1,-1,-1}[i];a->lastShift=g.day;break;
+ case JOB:r=careers[i];k=(int[]){17,20,18,-1,-1,-1}[i];break;
  case LIFT:case RUN:r=i==4&&t==LIFT?21:10;k=t==RUN?16:17;break;
  case SIT:r=homes[i];k=0;break;
  case PARTY:r=17;k=21;break;
@@ -117177,8 +117257,21 @@ static void order(int i,int t,int id,int partner){
  case READ:k=3;break;
  case DATE:case SLOW:case KISS:case TALK:case FLIRT:case TEASE:if((unsigned)partner<6)r=g.cast[partner].room;break;
  }
+ /* Resolve a furnishing before leaving the current room. Some public venues
+    have their props painted directly into the scenery. */
+ if(id<0&&k>=0){
+  id=locate(r,k);
+  if(id<0&&(t==EAT||t==SLEEPING||t==COOK||t==WASH||t==LIFT||t==RUN||t==SIT)){
+   char msg[40];TextFormat(msg,sizeof(msg),"BUY %s / %s",propName[k],locations[r].name);
+   unavailable(i,msg);return;
+  }
+ }
+ if(id>=0){
+  if(id>=g.rooms[r].n)return;
+  if(occupied(i,r,id)){unavailable(i,"IN USE - TRY AGAIN");return;}
+ }
  if(t>=GLANCE&&t<=STAY){
-  if((unsigned)partner>=6||partner==i||nightLock(i,partner,t))return;
+  if(nightLock(i,partner,t))return;
   if(t==STAY&&locate(2+i,10)<0){ShowToast("BUY A BED FIRST");return;}
   r=t==SPOT?10:t==LOCKER?20:t==MIST?8:t==STAY?2+i:a->room;
   if(r!=a->room||t!=GLANCE)visit(i,r,t==STAY?14:20);
@@ -117186,15 +117279,13 @@ static void order(int i,int t,int id,int partner){
  }
  if(t==DATE||t==SLOW){
   r=t==SLOW?18:(i==5||partner==5?15:24);
+  if(t==DATE&&(unsigned)partner<NC&&g.invite[i]==partner+1){
+   r=dateVenue[partner];g.invite[i]=0;
+  }
   if((unsigned)partner<6)visit(partner,r,21);
   visit(i,r,20);
  }
  if(r!=a->room)visit(i,r,23);
- if(id<0&&k>=0)id=locate(r,k);
- if(id>=0&&occupied(i,r,id)){
-  if(i==g.active)ShowToast("IN USE - TRY AGAIN");
-  resetActor(a,a->cell);return;
- }
  resetActor(a,a->cell);
  int dest=a->cell;
  if(id>=0){
@@ -117215,16 +117306,22 @@ static void order(int i,int t,int id,int partner){
  a->goal=vacant(i,r,dest);
  if((unsigned)partner<6){
   Actor *b=g.cast+partner;
-  for(int d=1;d<=2;d++){
-   int u=around(b->cell,d);
-   if(u>=0&&!block(g.rooms+r,u,-1)&&vacant(i,r,u)==u){a->goal=u;break;}
+  /* Prefer a side-by-side stance, then the closest clear contact in a crowd. */
+  int best=999;
+  for(int u=0;u<TILE;u++){
+   if(dist(b->cell,u)!=1||block(g.rooms+r,u,-1))continue;
+   int penalty=(u/6!=b->cell/6?12:0)+dist(a->cell,u);
+   for(int j=0;j<NC;j++)if(j!=i&&g.cast[j].room==r&&
+     (g.cast[j].cell==u||g.cast[j].goal==u))penalty+=50;
+   if(penalty<best){best=penalty;a->goal=u;}
   }
  }
  if(t==FLEXING){a->goal=a->cell;a->view=0;}
 
  a->task=t;a->ticks=duration(t);
- if(t==PARTY){
-  for(int j=0;j<6;j++)if(j!=i){visit(j,17,(int[]){13,16,19,22,26,27}[j]);g.cast[j].task=DANCE;g.cast[j].ticks=230;}
+ if(t==PARTY&&r==17)partyMarks(i);
+ else if(t==PARTY){
+  for(int j=0;j<NC;j++)if(j!=i){visit(j,r,14+j);g.cast[j].task=DANCE;g.cast[j].ticks=230;}
  }
 }
 static int activity(int i){
@@ -117253,13 +117350,23 @@ static int activity(int i){
  if(t==READ||t==CARE||t==COOK||t==BUY)return USE;
  return t;
 }
+static void dequeueTask(int i){
+ Actor *a=g.cast+i;
+ if(a->count){
+  int next=a->queue[0];
+  a->count--;memmove(a->queue,a->queue+1,a->count);
+  order(i,next,-1,-1);
+ }
+}
+static int careerPay(int i);
+static void winterFinish(int i,int t);
 static void finish(int i){
  Actor *a=g.cast+i;int t=a->task;int n[]={-1,-1,1,0,1,3,3,4,3,2,3,3,4,4,0,3,0,2,4,3,4,4,4,4,4,3,4,2,1};
  if(n[t]>=0)a->needs[n[t]]=ClampInt(a->needs[n[t]]+(t==SLEEPING?78:45),0,100);
  if(t==LIFT||t==RUN||t==JOB){a->skill=ClampInt(a->skill+1,0,99);a->needs[1]=ClampInt(a->needs[1]-10,0,100);}
  if(t==JOB){
-  int pay=140+12*a->skill;g.funds=ClampInt(g.funds+pay,0,999999);
-  if(i==g.active){char s[28];TextFormat(s,sizeof(s),"SHIFT DONE  +$%d",pay);ShowToast(s);QueueSound(SOUND_CASH);}
+  a->lastShift=g.day;
+  int pay=careerPay(i);g.funds=ClampInt(g.funds+pay,0,999999);
  }
  if(t==COOK||t==BUY)g.funds=ClampInt(g.funds-12,0,999999);
  if(a->other<6){
@@ -117283,13 +117390,18 @@ static void finish(int i){
     int h=g.hearts[i][j];g.hearts[j][i]=g.hearts[i][j]=ClampInt(h+(g.links[i][j]>24?19:8),0,100);
     int prior=g.dates[i][j],flag=t==DATE?1:t==SLOW?2:t==KISS?4:8;
     g.dates[i][j]=g.dates[j][i]=prior|flag;
+    if(t==FLIRT&&i==g.active)inviteFrom(i,j);
+    if(t==DATE){
+     if(g.invite[j]==i+1)g.invite[j]=0;
+     g.askedToday[i]=g.askedToday[j]=1;
+    }
     if(i==g.active&&!(prior&flag)){
      storyID=t==DATE?3:t==SLOW?4:t==KISS?5:6;
      friendId=j;change(STORY);QueueSound(SOUND_MOOD);
      if(t==KISS)g.funds=ClampInt(g.funds+350,0,999999);
     }
    }
-   b->other=NO;b->ticks=18;
+   idleActor(b,b->cell);b->ticks=18;
   }
  }
  if(i==g.active&&t>WALK&&t!=POSE_FOR_TWO){
@@ -117297,11 +117409,20 @@ static void finish(int i){
   if(t==PARTY&&!g.party){g.party=1;storyID=1;change(STORY);}
   if((g.completed&((1<<JOB)|(1<<TALK)|(1<<COOK)))==((1<<JOB)|(1<<TALK)|(1<<COOK))&&!g.reward){g.reward=1;g.funds=ClampInt(g.funds+800,0,999999);storyID=2;change(STORY);}
  }
+ if(g.sceneMan)winterFinish(i,t);
+ if((t==COOK&&(g.ending&1))||(t==DANCE&&(g.ending&2))){
+  int moodIndex=t==COOK?0:3;
+  for(int j=0;j<NC;j++)if(i!=j&&g.cast[j].room==a->room){
+   uint8_t *need=g.cast[j].needs+moodIndex;
+   *need=ClampInt(*need+25,0,100);
+  }
+ }
  resetActor(a,a->cell);a->view=0;a->ticks=60+i*7;
- if(a->count){int next=a->queue[0];a->count--;memmove(a->queue,a->queue+1,a->count);order(i,next,-1,-1);}
+ dequeueTask(i);
 }
 static void mind(int i){
  Actor *a=g.cast+i;
+ if(a->count){dequeueTask(i);return;}
  if(!g.autoPlay){a->ticks=20;return;}
  int least=0;for(int j=1;j<5;j++)if(a->needs[j]<a->needs[least])least=j;
  int t=0;
@@ -117319,7 +117440,9 @@ static void mind(int i){
 static void stepGame(void){
  tick=(tick+1)%1440000;
  if(!(tick%15)){
-  if(++g.minutes>=1440){g.minutes=0;g.day=g.day%9999+1;if(!(g.day%7))g.season=(g.season+1)%4;g.weather=g.day%4==0?(g.season==3?3:2):g.day%2;}
+  if(++g.minutes>=1440){g.minutes=0;g.day=g.day%9999+1;g.prizeDay=0;
+   memset(g.invite,0,sizeof g.invite);memset(g.askedToday,0,sizeof g.askedToday);if(!(g.day%7))g.season=(g.season+1)%4;g.weather=g.day%4==0?(g.season==3?3:2):g.day%2;}
+  if(!(g.minutes%15))morningNotes();
   if(!(g.minutes%4))for(int i=0;i<6;i++)for(int k=0;k<5;k++){
    uint8_t *v=&g.cast[i].needs[k];if(*v&&((g.minutes/4+i+k)%3))--*v;
   }
@@ -117359,7 +117482,11 @@ static void stepGame(void){
      if(act==RUN)FlexHit(spring+i,i,FLEX_STEP,a->phase?1:-1);
     }
    }
-   if(--a->ticks<=0){if(a->task==WAIT)mind(i);else finish(i);}
+   /* The initiator owns the clock even on winding paths over 16 tiles.
+      A waiting partner must never finish first or award a second reward. */
+   if(a->task==POSE_FOR_TWO){
+    if(a->other>=NC||g.cast[a->other].other!=i)resetActor(a,a->cell);
+   }else if(--a->ticks<=0){if(a->task==WAIT)mind(i);else finish(i);}
   }
  }
 }
@@ -117375,17 +117502,41 @@ static int valid(const Game *s){
  if((unsigned)s->after>1||s->magic!=0x32313748u||s->hash!=Checksum(s,sizeof(*s))||(unsigned)s->active>=6||(unsigned)s->minutes>=1440||
  (unsigned)s->gfx>2||(unsigned)s->volume>10||(unsigned)s->weather>3||(unsigned)s->season>3||
  s->speed<1||s->speed>3||s->brightness<4||s->brightness>10||s->day<=0||s->day>9999||(unsigned)s->funds>999999)return 0;
+ if(s->sceneMan>7||s->hostId>=NC||s->ending>3||s->prizeDay>9999||s->bestMatch>9999)return 0;
+ if(s->sceneMan==7&&(s->cast[s->hostId].task!=PARTY||s->ending))return 0;
+ if((unsigned)s->poster>NC||(unsigned)s->autoPlay>1||
+    (unsigned)s->reward>1||(unsigned)s->party>1)return 0;
  for(int r=0;r<NROOM;r++){
   const Space *v=s->rooms+r;
   if(v->n>LIMIT||v->tier>2)return 0;
   for(int j=0;j<v->n;j++)if(v->items[j].kind>=26||v->items[j].angle>2||v->items[j].tile>=36)return 0;
+  for(int j=0;j<v->n;j++)if(!buildable(v,v->items[j],j))return 0;
  }
- for(int i=0;i<6;i++){
+ for(int i=0;i<NC;i++){
   const Actor *a=s->cast+i;
+  if(s->invite[i]>NC||s->invite[i]==i+1||s->askedToday[i]>1)return 0;
+  if(s->invite[i]&&(!(s->dates[i][s->invite[i]-1]&8)||!s->askedToday[i]))return 0;
+  if(s->workStyle[i]>2||s->letters[i]>6||((s->ending||s->sceneMan==7)&&s->letters[i]<5))return 0;
+  if(s->sceneMan==i+1&&(!s->letters[i]||s->letters[i]>4||a->task<=WALK))return 0;
   if(a->room>=NROOM||a->cell>=36||a->next>=36||a->goal>=36||a->progress>=10||
-  a->task>STAY||(!s->after&&a->task>=GLANCE)||a->phase>=16||a->view>4||a->kit>1||a->outfit>(s->after?7:5)||a->count>4||
+  a->task>STAY||(!s->after&&a->task>=GLANCE)||a->phase>=16||a->view>4||a->flip>1||a->kit>1||a->outfit>(s->after?7:5)||a->count>4||
   a->ticks<0||a->ticks>1000||a->skill<0||a->skill>99)return 0;
-  for(int k=0;k<a->count;k++)if(a->queue[k]>PARTY)return 0;
+  const Space *v=s->rooms+a->room;
+  if((a->target!=NO&&a->target>=v->n)||block(v,a->cell,-1)||block(v,a->goal,-1)||
+     (a->progress&&(dist(a->cell,a->next)!=1||block(v,a->next,-1))))return 0;
+  if(a->other!=NO){
+   if(a->other>=NC||a->other==i||a->target!=NO)return 0;
+   const Actor *b=s->cast+a->other;
+   if(b->other!=i||b->room!=a->room)return 0;
+   if(a->task==POSE_FOR_TWO?!pairedAction(b->task):(!pairedAction(a->task)||b->task!=POSE_FOR_TWO))return 0;
+  }else if(a->task==POSE_FOR_TWO||pairedAction(a->task))return 0;
+  for(int k=0;k<a->count;k++){
+   int task=a->queue[k];
+   if(task<=WALK||task>FLEXING||pairedAction(task))return 0;
+  }
+  for(int k=0;k<5;k++)if(a->needs[k]>100)return 0;
+  for(int j=0;j<NC;j++)if((unsigned)s->links[i][j]>100||(unsigned)s->hearts[i][j]>100||
+    (unsigned)s->dates[i][j]>15||s->nights[i][j]>31||s->heat[i][j]>85)return 0;
  }
  return 1;
 }
@@ -117533,7 +117684,21 @@ static void nature(void){
   }
  }else if(r==17||r==18||r==12){
   for(int i=0;i<7;i++)glow(32+(i*41)%260,39+(i*25)%53,r==18?13:7,i&1?WHITE:GOLD,33+2*wave[(i*3+t)&31]);
-  if(r==17)glow(40,112,18,C(255,155,57),58+3*wave[(tick*3)&31]);
+  if(r==17){
+   glow(40,112,18,C(255,155,57),58+3*wave[(tick*3)&31]);
+   if(g.sceneMan==7||g.ending){
+    static const uint16_t bulbs[]={GOLD,C(235,78,87),MINT,PALE};
+    for(int q=0;q<23;q++){
+     int x=6+14*q,y=27+(q%11)*(11-q%11)/3;
+     int c=bulbs[q&3],a=125+6*wave[(t+q*7)&31];
+     glow(x,y,5,c,a);SetPixel565(x,y,WHITE);SetPixel565(x,y+1,c);
+    }
+    if(g.sceneMan==7)for(int q=0;q<34;q++){
+     int x=11+q*73%298+wave[(q+t)&31]/2,y=23+(q*41+2*t)%144;
+     SetPixel565(x,y,bulbs[q&3]);SetPixel565(x+(q&1),y+1,bulbs[q&3]);
+    }
+   }
+  }
  }else if(g.gfx==2&&sceneId(r)<6&&timeBand()!=3){
   glow(52,55,18,C(255,248,207),22+wave[(tick/5)&31]);
  }
@@ -117567,14 +117732,26 @@ static unsigned inverse[3841];
 static void blit(PropArt a,Box b,int mirror,int cap,int scene){
  if(!inverse[1])for(int j=1;j<=3840;j++)inverse[j]=(1048576+j/2)/j;
  if(b.w<1||b.h<1)return;
- int dx=(a.w*256)/b.w,dy=(a.h*256)/b.h;
- int color=scene&&timeBand()!=0;
+ /* Sample pixel centres with Q16 steps. Rounding just once at the sampler
+    prevents the right edge drifting left when a pose is magnified. */
+ int dx=(a.w*65536+b.w/2)/b.w,dy=(a.h*65536+b.h/2)/b.h;
+ int color=scene&&lastLight>0;
  int start=ClampInt(-b.x,0,b.w),end=ClampInt(320-b.x,0,b.w);
+ if(!scene&&!mirror&&b.w==a.w&&b.h==a.h){
+  /* Native portraits on the phone and story cards. */
+  for(int y=ClampInt(-b.y,0,b.h);y<b.h&&b.y+y<cap;y++)
+   for(int x=start;x<end;x++){
+    int k=y*a.w+x,pos=(b.y+y)*320+b.x+x;
+    int cover=ASSET_A4(a.alpha,k);
+    if(cover)FB[pos]=cover==15?a.pix[k]:Blend565(FB[pos],a.pix[k],cover*17);
+   }
+  return;
+ }
  for(int y=ClampInt(-b.y,0,b.h);y<b.h&&b.y+y<cap;y++){
-  int ty=ClampInt(y*dy+dy/2-128,0,(a.h-1)*256);
+  int ty=ClampInt(((y*dy+dy/2)>>8)-120,0,(a.h-1)*256);
   int iy=ty>>8,fy=(ty&255)>>4,ny=iy+1<a.h?a.w:0;
   for(int x=start;x<end;x++){
-   int tx=ClampInt((mirror?b.w-1-x:x)*dx+dx/2-128,0,(a.w-1)*256);
+   int tx=ClampInt((((mirror?b.w-1-x:x)*dx+dx/2)>>8)-120,0,(a.w-1)*256);
    int ix=tx>>8,k=iy*a.w+ix,n=ix+1<a.w;
    int fx=(tx&255)>>4;
    int a0=ASSET_A4(a.alpha,k),a1=ASSET_A4(a.alpha,k+n),a2=ASSET_A4(a.alpha,k+ny),a3=ASSET_A4(a.alpha,k+n+ny);
@@ -120482,6 +120659,34 @@ static void towelWrap(CachedPose *cache,int view,int act){
   }
  }
 }
+/* Restore cloth and muscle detail on a cache miss. The source remains
+   immutable throughout this pass. Signed contrast is bounded to 2/31.
+   No sharpen kernel ever touches a transparent or partially covered tap. */
+static void finishPose(CachedPose *cache,int light,int reverse){
+ const uint16_t *src=softPixels;
+ const uint8_t *a=rigAlpha;
+ static const uint16_t rim[]={0,C(255,235,191),C(255,196,127),C(154,212,255),C(255,148,185),C(255,211,148)};
+ int side=reverse?1:-1;
+ for(int y=2;y<65;y++){
+  for(int k=y*48+1;k<y*48+47;k++){
+   if(a[k]<12)continue;
+   unsigned c=src[k];
+   if(light&&y<37&&a[k+side]<6&&a[k-side]>9){
+    int f=(light==1?23:light==4?51:38);
+    cache->pixels[k]=Blend565(c,rim[light],f);
+   }else if((a[k]&a[k-1]&a[k+1]&a[k-48]&a[k+48])==15){
+    int centre=(c>>5)&63;
+    int delta=4*centre-((src[k-1]>>5)&63)-((src[k+1]>>5)&63)
+                       -((src[k-48]>>5)&63)-((src[k+48]>>5)&63);
+    if(delta>=6||delta<=-6){
+     int q=ClampInt((delta+(delta<0?-4:4))/8,-4,4);
+     int r=ClampInt((int)(c>>11)+q/2,0,31),b=ClampInt((int)(c&31)+q/2,0,31);
+     cache->pixels[k]=(uint16_t)((r<<11)|(ClampInt(centre+q,0,63)<<5)|b);
+    }
+   }
+  }
+ }
+}
 static void renderSuit(int i,int view,int flip,int act,int phase,Box b,int live){
  Actor *a=g.cast+i;int id=30*a->kit+5*i+view;
  int flex=g.gfx&&spring[i].active;
@@ -120492,7 +120697,16 @@ static void renderSuit(int i,int view,int flip,int act,int phase,Box b,int live)
   if(story==LOCKER||story==MIST)look=7;
   if(story==STAY)look=6;
  }
- int key=1+(((id*20+act)*16+phase)*8+look);
+ int light=0;
+ if(g.gfx){
+  light=1;
+  if(live){
+   int band=timeBand();
+   light=roomID==18?4:roomID==17?5:band==3?3:(band==1||band==2)?2:1;
+  }
+ }
+ int reverse=light&&(flip^(light==3||light==4));
+ int key=1+(((id*20+act)*16+phase)*8+look)*12+2*light+reverse;
  CachedPose *cache=poseCache+i;
  if(flex||key!=cache->key){
   if(flex)FlexPatch(CAST_DATA[id],CAST_A4[id],80+id,spring+i,g.gfx);
@@ -120500,6 +120714,7 @@ static void renderSuit(int i,int view,int flip,int act,int phase,Box b,int live)
   PoseActor(softPixels,softCoverage,id,act,phase,look);
   cache->key=flex?0:key;cache->neck=headPose;
   memcpy(cache->pixels,softPixels,sizeof(softPixels));memcpy(cache->alpha,softCoverage,sizeof(softCoverage));
+  if(light)finishPose(cache,light,reverse);
   if(look==7)towelWrap(cache,view,act);
  }
  blit((PropArt){48,66,cache->pixels,cache->alpha},b,flip,live?200:240,live);
@@ -120562,6 +120777,7 @@ static int actorLoc(int i,int *cx,int *cy){
  }
  return key;
 }
+static const char *sceneLine(int who);
 static void renderActor(int i){
  int x,y;actorLoc(i,&x,&y);Actor *a=g.cast+i;
  int act=activity(i),ppm=(y-101)*4/5,h=heightCM[i]*ppm/100,w=(h*48+33)/66;
@@ -120587,7 +120803,14 @@ static void renderActor(int i){
  }
  actorBox[i]=(Box){x-w/4,ty,w/2,h};
  if(i==g.active&&app.g_screen!=BUILD)crystal(x,ty+(act==SLEEPING?h/3:0)-10+wave[(tick/2)&31]/12);
- if(g.after&&story>=GLANCE&&story<=STAY&&a->other<6&&a->ticks>40&&a->ticks<130&&i==g.active){
+ if(g.sceneMan&&app.g_screen!=BUILD&&(g.sceneMan==7||g.sceneMan==i+1||a->other==g.sceneMan-1)){
+  const char *note=sceneLine(i);
+  if(note){
+   int width=(int)strlen(note)*6+14,left=ClampInt(x-width/2,1,319-width),top=ClampInt(ty-34,22,150);
+   WingButton((WingRect){left,top,width,17},a->other==g.sceneMan-1?PURPLE:TEAL,0);
+   WingText(left+width/2,top+5,note,WHITE);
+  }
+ }else if(g.after&&story>=GLANCE&&story<=STAY&&a->other<6&&a->ticks>40&&a->ticks<130&&i==g.active){
   const char *flirt=((const char*[]){"CAUGHT YOU LOOKING","LIKE WHAT YOU SEE?","NO PEEKING!","IT IS HOT IN HERE.","STAY A LITTLE LONGER?"})[story-GLANCE];
   int width=(int)strlen(flirt)*6+10,l=ClampInt(x-width/2,1,319-width),top=ClampInt(ty-35,20,150);
   WingButton((WingRect){l,top,width,16},PURPLE,0);WingText(l+width/2,top+4,flirt,WHITE);
@@ -120628,7 +120851,7 @@ enum { EXITBTN=1,LIVE,SET,OPENMAP,CAST,ACTIONS,CAS,BUYMODE,TIMES,PREV,NEXT,PLAY,
  CHEAT,STUDIO,ZOOM,GO,STOP,RELATE,INVITE,MEET,QUIET,HELP,ENTER,BACKSPACE,SWITCH,SYNC,
  PHASE,RESTART,SAVE1,LOAD1,SAVE2,LOAD2,SAVE0,LOAD0,SHIRT,FRONT,RESET,PLACE,LEAVE,
  PLACEID=100,WHO=150,DO=160,STYLE=190,ARTICLE=200,KEY=240,FRIEND=280,POSE=300,
- TOGGLE=330,SELF=331,STUDY=332
+ TOGGLE=330,SELF=331,STUDY=332,CAREERBTN=333,POSTCARD,ACCEPT_DATE,PASS_DATE
 };
 typedef struct {Box b;int id;} Button;
 static Button buttons[70];
@@ -120666,6 +120889,457 @@ static const char *mood(Actor *a){
  if(a->needs[3]<27)return "BORED";
  return a->needs[1]>75?"BRIGHT":"HAPPY";
 }
+static void title(const char *text);
+
+/* ===== careers.inc ===== */
+/* Career tracks and shift styles. Only finished shifts count towards promotion.
+   Rank derives from the shift counter, so no earned bonus can fire twice. */
+typedef struct {
+ const char *rank[4];
+ const char *brief[3];
+} CareerTrack;
+static const CareerTrack tracks[NC]={
+ {{"GYM REGULAR","LOCAL CONTENDER","PRO ATHLETE","WORLD CHAMPION"},
+  {"RUN THE MORNING WEIGHTS CIRCUIT","HEADLINE A SOLD OUT FITNESS SHOW","TEACH A SPOTTER TO LIFT SAFELY"}},
+ {{"SHOP ASSISTANT","FLORIST","FLORAL DESIGNER","ATELIER OWNER"},
+  {"MAKE BOUQUETS FOR THE PARIS MARKET","SAVE A LAST MINUTE WINTER WEDDING","SHOW HOW TO WIRE A ROSE LAPEL PIN"}},
+ {{"ROOKIE STREAMER","AFFILIATE","PARTNER","ARCADE ICON"},
+  {"STREAM A CO-OP SPEED RUN","HOST THE ARCADE FINALS LIVE","HELP A NEW STREAMER FIND HIS VOICE"}},
+ {{"LOT ATTENDANT","SALESMAN","FLOOR MANAGER","DEALER PRINCIPAL"},
+  {"GIVE THE CLASSIC COUPE A TEST DRIVE","CLOSE A DEAL ON THE SHOWROOM ROADSTER","REHEARSE A SALES PITCH OVER COFFEE"}},
+ {{"BARBACK","BARTENDER","MIXOLOGIST","BAR OWNER"},
+  {"OPEN THE STAG FOR HAPPY HOUR","RUN BOTH BARS ON CABARET NIGHT","SHARE THE SECRET TO A PERFECT SOUR"}},
+ {{"BEACH CADET","LIFEGUARD","RESCUE LEAD","BEACH CAPTAIN"},
+  {"TAKE THE SUNSET BEACH PATROL","LEAD THE OPEN WATER RESCUE DRILL","TEACH A ROOKIE TO SPOT A RIP CURRENT"}}
+};
+static const int shiftMarks[4]={0,2,5,9};
+static int workRank(int shiftsWorked){
+ return (shiftsWorked>=shiftMarks[1])+(shiftsWorked>=shiftMarks[2])+(shiftsWorked>=shiftMarks[3]);
+}
+/* Work with the least experienced housemate, rotating ties between shifts. */
+static int apprentice(int i){
+ int best=-1;
+ for(int n=0;n<NC;n++){
+  int j=(g.shiftsDone[i]+i+1+n)%NC;
+  if(j!=i&&(best<0||g.cast[j].skill<g.cast[best].skill))best=j;
+ }
+ return best;
+}
+static int workMode(int i,int energy){
+ int m=g.workStyle[i];
+ return (m==1&&energy<25)?0:m;
+}
+static int shiftWage(int i,int skill,int mode){
+ int before=workRank(g.shiftsDone[i]),after=workRank(g.shiftsDone[i]+1);
+ int base=140+12*skill+60*after;
+ int salary=mode==1?base+base/2:mode==2?base/2:base;
+ return salary+(after>before?150*after:0);
+}
+/* finish() has already applied the +1 skill and normal 10 rest cost. */
+static int careerPay(int i){
+ Actor *a=g.cast+i;
+ int old=workRank(g.shiftsDone[i]),mode=workMode(i,a->needs[1]+10);
+ int pay=shiftWage(i,a->skill,mode),student=-1;
+ if(mode==1)a->needs[1]-=15;
+ if(mode==2){
+  student=apprentice(i);
+  Actor *b=g.cast+student;
+  b->skill=ClampInt(b->skill+1,0,99);
+  g.links[student][i]=g.links[i][student]=ClampInt(g.links[i][student]+8,0,100);
+ }
+ if(g.shiftsDone[i]<65535)g.shiftsDone[i]++;
+ if(i==g.active){
+  char msg[32];
+  int rank=workRank(g.shiftsDone[i]);
+  if(rank>old)TextFormat(msg,sizeof msg,"NEW RANK %s $%d",tracks[i].rank[rank],pay);
+  else if(student>=0)TextFormat(msg,sizeof msg,"MENTORED %s  +$%d",person[student],pay);
+  else TextFormat(msg,sizeof msg,mode!=g.workStyle[i]?"TIRED / STEADY  +$%d":"SHIFT DONE  +$%d",pay);
+  ShowToast(msg);QueueSound(rank>old?SOUND_MOOD:SOUND_CASH);
+ }
+ return pay;
+}
+static void careerAction(int id){
+ if(id>=600&&id<=602)g.workStyle[g.active]=(uint8_t)(id-600);
+}
+static void careersUI(void){
+ static const char *const labels[3]={"STEADY","OVERTIME","MENTOR"};
+ int i=g.active,count=g.shiftsDone[i],rank=workRank(count);
+ int choiceMode=g.workStyle[i],mode=workMode(i,hero.needs[1]);
+ int wage=shiftWage(i,ClampInt(hero.skill+1,0,99),mode);
+ char line[52];
+ title("CAREERS");
+ panel(4,27,312,51,BLUE,0);
+ head(i,9,34);
+ TextFormat(line,sizeof line,"%s / %s",person[i],locations[careers[i]].name);
+ say(52,34,line,PALE);
+ say(52,49,tracks[i].rank[rank],GOLD);
+ TextFormat(line,sizeof line,"SKILL %d   SHIFTS %d   START %02d:00",hero.skill,count,shifts[i]);
+ say(52,63,line,WHITE);
+ for(int j=0;j<4;j++){
+  int cx=253+j*16;
+  for(int dy=-6;dy<=6;dy++){
+   int half=(6-abs(dy))*2/3;
+   FillRect565(cx-half,43+dy,cx+half+1,44+dy,j<=rank?(dy<0?WHITE:GOLD):INK);
+  }
+ }
+ if(rank<3){
+  int target=shiftMarks[rank+1];
+  TextFormat(line,sizeof line,"%d TO %s   BONUS $%d",target-count,tracks[i].rank[rank+1],150*(rank+1));
+  WingText(160,84,line,GOLD);
+  meter(10,97,300,100*count/target,MINT);
+ }else{
+  WingText(160,84,"TOP RANK   +$180 BASE PAY PER SHIFT",GOLD);
+  meter(10,97,300,100,GOLD);
+ }
+ for(int j=0;j<3;j++)
+  btn(600+j,4+j*105,110,102,31,labels[j],choiceMode==j?GREEN:BLUE);
+ panel(4,146,312,54,TEAL,0);
+ WingText(160,153,tracks[i].brief[mode],WHITE);
+ if(choiceMode!=mode)WingText(160,168,"LOW REST / STEADY UNTIL REST REACHES 25",GOLD);
+ else if(mode==2){
+  int who=apprentice(i);
+  TextFormat(line,sizeof line,"%s  %s  +8 FRIENDSHIP",person[who],g.cast[who].skill<99?"+1 SKILL":"MAX SKILL");
+  WingText(160,168,line,GOLD);
+ }else WingText(160,168,mode?"EXTRA 50% PAY / REQUIRES 25 REST":"FULL PAY / REGULAR HOURS",GOLD);
+ TextFormat(line,sizeof line,"%s-%d REST   YOU HAVE %d",mode==2?"HALF PAY   ":"",mode==1?25:10,hero.needs[1]);
+ WingText(160,183,line,PALE);
+ btn(ACTIONS,4,205,107,31,"DAILY LIFE",BLUE);
+ TextFormat(line,sizeof line,"%s   EST. $%d",hero.task==WAIT||hero.task==WALK?"WORK NOW":"QUEUE WORK",wage);
+ btn(DO+JOB,115,205,201,31,line,GREEN);
+}
+/* ===== End of careers.inc ===== */
+
+
+/* ===== winter.inc ===== */
+/*
+ * Six Keys to Christmas. One byte per letter.
+ * 0 unopened, 1/2 accepted, 3/4 second scene, 5/6 in the scrapbook.
+ * Odd routes keep the lodge intimate. Even routes open it to the city.
+ * Actors finish their scenes through the usual movement and activity loop.
+ */
+enum { WINTERBTN=500, LETTERBTN=501, ROUTE_A=508, ROUTE_B, CONTINUE_SCENE,
+       FINAL_PARTY, MEMORY_GAME, MEMORY_AGAIN, ARCHIVEBTN, CARD_ID=520 };
+typedef struct {
+    uint8_t venue, task;
+    const char *choiceText, *firstLine, *secondLine, *reply, *keepsake;
+} PathChoice;
+typedef struct {
+    const char *name,*line1,*line2;
+    uint8_t partner,meetAt;
+    PathChoice path[2];
+} Letter;
+static const Letter letters[6]={
+ {"SPOT ME","THE LODGE NEEDS A NEW ROOF. I PROMISED","TO RAISE CASH. RORY WANTS A SHOW.",4,20,{
+  {10,LIFT,"COACH FOR TIPS","RORY STAYED AFTER CLASS TO HELP.","HE ONLY BOOKED ONE LESSON.","I PLAN TO BE A SLOW LEARNER.","A SIGNED GYM PASS"},
+  {21,FLEXING,"POSE FOR A CALENDAR","THEY SOLD OUT BEFORE FEBRUARY.","YOU TOOK EVERY COPY OF JULY.","I LIKE THE VIEW FROM BEHIND.","MR JULY"}}},
+ {"PAPER ROSES","MY DAD MADE THE FIRST WREATH HERE.","I STILL HAVE HIS OLD BOX OF RIBBONS.",5,16,{
+  {11,USE,"MEND THE WREATH","ONE BLUE RIBBON WAS STILL TIED.","TWO INITIALS INSIDE A HEART.","LET US ADD OURS ON THE BACK.","A BLUE RIBBON"},
+  {25,USE,"SELL MISTLETOE","JAKE PAID FOR A WHOLE CRATE.","YOU KNOW HOW MISTLETOE WORKS?","I WAS HOPING FOR A DEMONSTRATION.","A SPRIG FOR TWO"}}},
+ {"OFF AIR","MY VIEWERS HAVE NEVER SEEN MY FRIENDS.","HOW MUCH OF OUR LIFE DO WE SHARE?",3,23,{
+  {4,READ,"READ THE OLD GUESTBOOK","ENZO SIGNED IT EVERY CHRISTMAS.","YOU NEVER SAID YOU CAME HERE ALONE.","IT WAS THE ONE PLACE I WASN'T.","A DOG-EARED PAGE"},
+  {12,USE,"HOST A CHARITY STREAM","ENZO MADE A SURPRISE APPEARANCE.","CHAT WANTS YOU BACK IN THAT APRON.","ONLY IF YOU TIE IT THIS TIME.","A PHOTO BOOTH STRIP"}}},
+ {"LAST DELIVERY","THE VAN IS FULL OF GIFTS. NOBODY","TOLD ME WHO THEY WERE FOR.",1,11,{
+  {30,USE,"DELIVER DOOR TO DOOR","EVERY BOX HAD THE SAME LABEL.","FOR ANYONE SPENDING TONIGHT ALONE.","SAVE ONE FOR OLD MR DUPONT.","A HANDWRITTEN TAG"},
+  {13,FLEXING,"RAFFLE THE CONVERTIBLE","THE BOSS SAID ONE NIGHT WITH THE CAR.","APPARENTLY I COME WITH IT.","GOOD. I NEVER LEARNED TO DRIVE.","A RED KEY FOB"}}},
+ {"LAST CALL","THE STAG IS CLOSING EARLY FOR ONCE.","I CAN FINALLY HEAR MYSELF THINK.",2,14,{
+  {14,USE,"MIX SIX WINTER DRINKS","I MADE YOURS WITH EXTRA CHERRIES.","YOU REMEMBERED MY FIRST ORDER?","I REMEMBER WHAT YOU WORE.","A CHERRY RED COASTER"},
+  {18,DANCE,"TAKE OVER THE DANCE FLOOR","THE BASS CUT OUT. WE KEPT DANCING.","YOU FILMED THE WHOLE THING?","JUST YOUR NUMBER ON MY WRIST.","A SILVER WRISTBAND"}}},
+ {"COLD FEET","I HAVE A LIFEGUARD WHISTLE AND A PLAN.","ALEX SAYS ONE OF THOSE IS DANGEROUS.",0,34,{
+  {15,RUN,"PATROL THE QUIET SHORE","I FOUND A LITTLE BRASS KEY IN THE SAND.","IT FITS THE PIANO AT THE LODGE.","THEN YOU OWE ME A DUET.","A PIANO KEY"},
+  {28,FLEXING,"LAUNCH THE POLAR PLUNGE","SIX BRAVE MEN. ONE TINY TOWEL.","NEXT YEAR WE BRING MORE TOWELS.","OR WE STAND A LITTLE CLOSER.","A TEAM PHOTO"}}}
+};
+static int letterId;
+static int keyCount(void){
+ int n=0;for(int i=0;i<NC;i++)n+=g.letters[i]>=5;return n;
+}
+static int showCount(void){
+ int n=0;for(int i=0;i<NC;i++)n+=g.letters[i]==6;return n;
+}
+static int routeOf(int i){return g.letters[i]&&!(g.letters[i]&1);}
+static const char *const finales[]={"","A TABLE FOR SIX","THE WHOLE TOWN","ROOM FOR ONE MORE"};
+static void winterFinish(int i,int t){
+ if(!g.sceneMan)return;
+ if(g.sceneMan==7){
+  if(g.hostId!=i||t!=PARTY||g.ending||keyCount()!=6)return;
+  app.g_toastTicks=0;
+  g.sceneMan=0;
+  int shows=showCount();
+  g.ending=shows==3?3:shows>3?2:1;
+  g.party=1;
+  g.funds=ClampInt(g.funds+1200,0,999999);
+  for(int j=0;j<NC;j++)memset(g.cast[j].needs,100,5);
+  change(WINTER);QueueSound(SOUND_CASH);return;
+ }
+ if(g.sceneMan!=i+1)return;
+ g.sceneMan=0;
+ const Letter *l=letters+i;
+ int state=g.letters[i],j=l->partner;
+ if(state<1||state>4)return;
+ if(state<=2){
+  if(t!=l->path[routeOf(i)].task||g.cast[i].room!=l->path[routeOf(i)].venue)return;
+ }else{
+  if(t!=TALK||g.cast[i].room!=l->meetAt||g.cast[i].other!=j||
+     g.cast[j].room!=l->meetAt||dist(g.cast[i].cell,g.cast[j].cell)>2)return;
+  g.funds=ClampInt(g.funds+200,0,999999);
+  if(routeOf(i))g.hearts[i][j]=g.hearts[j][i]=ClampInt(g.hearts[i][j]+14,0,100);
+  else g.links[i][j]=g.links[j][i]=ClampInt(g.links[i][j]+18,0,100);
+ }
+ g.letters[i]+=2;letterId=i;
+ if(app.g_screen==SCREEN_PLAY){
+  app.g_toastTicks=0;change(LETTER);QueueSound(state>2?SOUND_CASH:SOUND_MOOD);
+ }
+}
+/* A scene is restartable until completion. A cancelled walk never grants a key. */
+static void beginLetter(int id){
+ int i=letterId,v=g.letters[i];
+ if(g.sceneMan){ShowToast("FINISH SCENE OR ACT / CLEAR");return;}
+ if(!v&&id!=CONTINUE_SCENE)v=g.letters[i]=1+(id==ROUTE_B);
+ if(v<1||v>4)return;
+ const Letter *l=letters+i;
+ const PathChoice *p=l->path+routeOf(i);
+ int j=l->partner;
+ g.active=i;hero.count=0;
+ if(v<=2){
+  visit(i,p->venue,21);order(i,p->task,-2,-1);
+  if(hero.task!=p->task){ShowToast("TRY AGAIN IN A MOMENT");return;}
+ }else{
+  visit(i,l->meetAt,20);g.cast[j].count=0;visit(j,l->meetAt,21);
+  order(i,TALK,-2,j);
+  if(hero.task!=TALK){ShowToast("TRY AGAIN IN A MOMENT");return;}
+ }
+ g.sceneMan=i+1;paused=0;change(SCREEN_PLAY);ShowToast(l->name);
+}
+static void littleStar(int x,int y,int c){
+ FillRect565(x-3,y,x+4,y+1,c);FillRect565(x,y-3,x+1,y+4,c);
+ FillRect565(x-1,y-1,x+2,y+2,c);SetPixel565(x,y,WHITE);
+}
+static void winterTitle(const char *s){
+ title(s);
+ for(int j=0;j<10;j++)littleStar(14+32*j,30+(j*13)%6,j%3?PALE:GOLD);
+}
+static void winterUI(void){
+ int keys=keyCount();
+ char b[48];
+ if(g.ending){
+  winterTitle(finales[g.ending]);
+  for(int j=0;j<6;j++)head(j,12+j*52,46);
+  WingText(160,93,g.ending==1?"THE SIX OF US SHARE ONE CROOKED TABLE.":g.ending==2?"THE TOWN SINGS UNTIL THE LAST BUS GOES.":"THE DOORS OPEN HALF WAY THROUGH DINNER.",GOLD);
+  WingText(160,108,"THE ROOF HOLDS. THE LODGE IS OURS.",WHITE);
+  WingText(160,125,"$1200 RAISED   /   ALL NEEDS REFILLED",MINT);
+  WingText(160,142,"PERMANENT HOUSEHOLD PERK",GOLD);
+  WingText(160,156,g.ending==1?"COOK TO FEED EVERYONE IN THE ROOM":g.ending==2?"DANCE TO LIFT THE FUN OF EVERYONE HERE":"COOK AND DANCE TO SHARE FOOD AND FUN",WHITE);
+  btn(ARCHIVEBTN,5,177,150,28,"SCRAPBOOK",TEAL);
+  btn(MEMORY_GAME,160,177,155,28,"GIFT MATCH",PURPLE);
+  btn(LIVE,5,209,310,28,"BACK TO THE HOUSEHOLD",GREEN);return;
+ }
+ winterTitle("SIX KEYS TO CHRISTMAS");
+ WingText(160,46,"SAVE THE LODGE. EARN A KEY FROM EACH LETTER.",GOLD);
+ for(int j=0;j<NC;j++){
+  int x=4+(j%2)*157,y=60+j/2*40,v=g.letters[j];
+  btn(LETTERBTN+j,x,y,154,38,"",v>=5?GREEN:v?PURPLE:BLUE);
+  head(j,x+2,y+1);
+  say(x+42,y+8,person[j],WHITE);
+  say(x+42,y+22,v>=5?"KEY EARNED":v>=3?"MEET UP":v?"RESUME":letters[j].name,v>=5?MINT:GOLD);
+  if(v>=5)littleStar(x+139,y+12,GOLD);
+ }
+ TextFormat(b,sizeof b,"%d/6 KEYS     HOME %d   SHOW %d",keys,keys-showCount(),showCount());
+ WingText(160,190,b,PALE);
+ btn(MEMORY_GAME,4,205,127,31,"GIFT MATCH",PURPLE);
+ btn(keys==6?FINAL_PARTY:HELP,134,205,182,31,keys==6?"LIGHT THE LODGE":"GUIDE / GOALS",keys==6?GREEN:TEAL);
+}
+static void scrapbookUI(void){
+ winterTitle("THE SCRAPBOOK");
+ for(int j=0;j<NC;j++){
+  int x=4+(j%2)*157,y=47+j/2*51;
+  btn(LETTERBTN+j,x,y,154,48,"",routeOf(j)?PURPLE:TEAL);head(j,x+3,y+5);
+  say(x+43,y+13,person[j],WHITE);say(x+43,y+27,routeOf(j)?"SHOW":"HOME",GOLD);
+ }
+ btn(WINTERBTN,4,205,312,31,"OUR CHRISTMAS",GREEN);
+}
+static void letterUI(void){
+ int i=letterId,j=letters[i].partner,v=g.letters[i];
+ const Letter *l=letters+i;
+ const PathChoice *p=l->path+routeOf(i);
+ char b[56];
+ winterTitle(l->name);head(i,15,45);
+ TextFormat(b,sizeof b,"A LETTER FROM %s",person[i]);say(61,50,b,GOLD);
+ say(61,66,v>=5?"KEEPSAKE":v>=3?"PART TWO":v?"PART ONE":"CHOOSE A PLAN",MINT);
+ if(v<=2){
+  WingText(160,92,l->line1,WHITE);WingText(160,106,l->line2,WHITE);
+  if(!v)for(int k=0;k<2;k++){
+   TextFormat(b,sizeof b,"%s  /  %s",k?"SHOW":"HOME",l->path[k].choiceText);
+   btn(ROUTE_A+k,9,126+k*38,302,35,b,k?PURPLE:TEAL);
+  }else{
+   WingText(160,137,p->choiceText,GOLD);
+   btn(CONTINUE_SCENE,9,161,302,36,locations[p->venue].name,GREEN);
+  }
+ }else{
+  WingText(160,88,p->firstLine,WHITE);WingText(160,102,p->secondLine,WHITE);
+  if(v>=5){
+   head(j,15,113);say(61,118,person[j],GOLD);say(61,132,p->reply,WHITE);
+   TextFormat(b,sizeof b,"*  %s  *",p->keepsake);WingText(160,161,b,GOLD);
+   WingText(160,182,routeOf(i)?"$200   +14 ROMANCE   +1 KEY":"$200   +18 FRIENDSHIP   +1 KEY",MINT);
+  }else{
+   TextFormat(b,sizeof b,"MEET %s AT %s",person[j],locations[l->meetAt].name);
+   WingText(160,133,b,PALE);
+   btn(CONTINUE_SCENE,9,157,302,37,"HEAR HIS ANSWER",GREEN);
+  }
+ }
+ btn(g.ending?ARCHIVEBTN:WINTERBTN,9,205,302,31,g.ending?"SCRAPBOOK":"ALL SIX LETTERS",BLUE);
+}
+/* Gift Match is a short optional game. Only the best score and payday persist. */
+typedef struct {
+ uint8_t cards[12];
+ int open,other,matched,turns,prize;
+} GiftBoard;
+static GiftBoard gifts;
+static void dealGifts(void){
+ static uint32_t dealNo;
+ uint32_t r=GetTickCount()^(uint32_t)tick^(++dealNo*2654435761u);
+ memset(&gifts,0,sizeof gifts);gifts.open=gifts.other=-1;
+ for(int k=0;k<12;k++){
+  r=r*1664525u+1013904223u;
+  int p=(r>>16)%(k+1);
+  gifts.cards[k]=gifts.cards[p];gifts.cards[p]=k%6;
+ }
+ change(GIFTS);
+}
+static void flipGift(int p){
+ if((unsigned)p>=12||(gifts.matched&(1<<p)))return;
+ if(gifts.other>=0)gifts.open=gifts.other=-1;
+ if(gifts.open==p)return;
+ if(gifts.open<0){gifts.open=p;return;}
+ if(gifts.turns<9999)gifts.turns++;
+ if(gifts.cards[gifts.open]!=gifts.cards[p]){gifts.other=p;return;}
+ gifts.matched|=(1<<p)|(1<<gifts.open);gifts.open=-1;
+ QueueSound(SOUND_MOOD);
+ if(gifts.matched==4095){
+  if(g.bestMatch==0||gifts.turns<g.bestMatch)g.bestMatch=gifts.turns;
+  if(g.prizeDay!=g.day){
+   gifts.prize=gifts.turns<=9?300:gifts.turns<=14?180:90;
+   g.prizeDay=g.day;g.funds=ClampInt(g.funds+gifts.prize,0,999999);
+   hero.needs[3]=ClampInt(hero.needs[3]+30,0,100);QueueSound(SOUND_CASH);
+  }
+ }
+}
+static void giftsUI(void){
+ char b[54];title("GIFT MATCH");
+ if(g.bestMatch)TextFormat(b,sizeof b,"TURNS %d   /   BEST %d",gifts.turns,g.bestMatch);
+ else TextFormat(b,sizeof b,"FIND SIX PAIRS    /    TURNS %d",gifts.turns);
+ WingText(160,30,b,GOLD);
+ for(int k=0;k<12;k++){
+  int x=6+k%4*78,y=43+k/4*46,match=gifts.matched&(1<<k);
+  int show=match||gifts.open==k||gifts.other==k;
+  btn(CARD_ID+k,x,y,74,43,"",match?GREEN:show?BLUE:PURPLE);
+  if(show)head(gifts.cards[k],x+19,y+3);
+  else{
+   /* Folded wrapping, a narrow satin highlight and a soft floor shadow. */
+   shadeEllipse(x+38,y+34,16,3,118);
+   for(int u=0;u<23;u++){
+    int c=Blend565(C(125,20,61),C(252,82,102),224-abs(u-6)*12);
+    FillRect565(x+26+u,y+19,x+27+u,y+33,c);
+   }
+   FillRect565(x+25,y+15,x+50,y+19,C(230,61,83));
+   FillRect565(x+25,y+15,x+50,y+16,C(255,154,158));
+   FillRect565(x+26,y+19,x+49,y+20,C(116,34,51));
+   FillRect565(x+35,y+15,x+40,y+33,C(241,176,77));
+   FillRect565(x+36,y+15,x+38,y+33,GOLD);
+   for(int side=-1;side<=1;side+=2)for(int z=0;z<8;z++){
+    int px=x+37+side*z;
+    int offset=(z*(8-z)+3)/4;
+    SetPixel565(px,y+14-offset,GOLD);
+    SetPixel565(px,y+15-offset,C(229,135,65));
+    SetPixel565(px,y+14,C(245,181,70));
+   }
+   SetPixel565(x+36,y+15,WHITE);
+  }
+ }
+ if(gifts.prize)TextFormat(b,sizeof b,"+$%d   /   +30 FUN   /   COME BACK TOMORROW",gifts.prize);
+ else if(gifts.matched==4095)TextFormat(b,sizeof b,"ALL SIX PAIRS   /   BEST %d",g.bestMatch);
+ else TextFormat(b,sizeof b,"%s",gifts.other>=0?"TRY ANOTHER PAIR":g.prizeDay==g.day?"PRACTICE   /   PRIZE COLLECTED TODAY":"WIN UP TO $300 ON YOUR FIRST CLEAR EACH DAY");
+ WingText(160,187,b,MINT);
+ btn(WINTERBTN,6,204,150,32,"CHRISTMAS",TEAL);
+ btn(MEMORY_AGAIN,161,204,153,32,gifts.matched==4095?"PLAY AGAIN":"SHUFFLE",GREEN);
+}
+static void winterAction(int id){
+ int screen=app.g_screen;
+ if(id==WINTERBTN){change(WINTER);return;}
+ if(id==ARCHIVEBTN&&g.ending){change(SCRAPBOOK);return;}
+ if(id>=LETTERBTN&&id<LETTERBTN+NC&&(screen==WINTER||screen==SCRAPBOOK)){
+  letterId=id-LETTERBTN;change(LETTER);return;
+ }
+ if(screen==LETTER&&(id==ROUTE_A||id==ROUTE_B||id==CONTINUE_SCENE)){beginLetter(id);return;}
+ if(id==FINAL_PARTY&&screen==WINTER&&keyCount()==6&&!g.ending&&!g.sceneMan){
+  hero.count=0;order(g.active,PARTY,-1,-1);
+  if(hero.task==PARTY&&roomID==17){
+   g.hostId=g.active;g.sceneMan=7;paused=0;change(SCREEN_PLAY);
+   ShowToast("SIX KEYS / ONE CHRISTMAS");
+  }
+  return;
+ }
+ if(id==MEMORY_GAME||(id==MEMORY_AGAIN&&screen==GIFTS)){dealGifts();return;}
+ if(screen==GIFTS&&id>=CARD_ID&&id<CARD_ID+12)flipGift(id-CARD_ID);
+}
+/* Each line is timed from the lead actor's own clock. Waiting for the walk
+   to finish keeps the two speech panels on separate beats even at 3x speed. */
+static const char *sceneLine(int who){
+ if(g.sceneMan==7)return who==g.hostId?"TO OUR FIRST CHRISTMAS!":NULL;
+ if(!g.sceneMan)return NULL;
+ int i=g.sceneMan-1;
+ const Actor *lead=g.cast+i;
+ if(lead->progress||lead->goal!=lead->cell)return NULL;
+ int timeLeft=lead->ticks;
+ if(timeLeft>144||timeLeft<9)return NULL;
+ const Letter *note=letters+i;
+ const PathChoice *p=note->path+routeOf(i);
+ if(g.letters[i]<=2)return who==i&&timeLeft<109?p->firstLine:NULL;
+ if(who==i&&timeLeft>82)return p->secondLine;
+ if(who==note->partner&&timeLeft<=77)return p->reply;
+ return NULL;
+}
+/* ===== End of winter.inc ===== */
+
+/* Shared tastes come from the same masks used by the relationship model. */
+static void interestBadge(int i,int j){
+ static const char *const label[]={"SPORT","NIGHTLIFE","FOOD","OUTDOORS","ART","GAMES"};
+ unsigned common=tastes[i]&tastes[j];
+ int k=0;while(k<6&&!(common&(1u<<k)))k++;
+ int milestones=g.dates[i][j];
+ WingText(160,34,k==6?"OPPOSITES":"BOTH LIKE",PALE);
+ WingText(160,46,k==6?"ATTRACT":label[k],GOLD);
+ int bits[]={8,1,2,4};
+ for(int n=0;n<4;n++){
+  int x=138+n*15;
+  int c=(milestones&bits[n])?C(251,119,164):C(86,144,177);
+  for(int row=0;row<7;row++){
+   int half=row<3?4:6-row;
+   FillRect565(x-half,60+row,x+half+1,61+row,c);
+  }
+  SetPixel565(x,60,INK);SetPixel565(x-2,61,WHITE);
+ }
+}
+static void invitationUI(void){
+ int i=g.active,j=g.invite[i]-1;
+ if((unsigned)j>=NC){change(SCREEN_PLAY);return;}
+ static const char *const line[NC][2]={
+  {"I AM GRILLING ON THE ROOF.","BRING YOUR APPETITE. I WILL BRING MINE."},
+  {"THE ROSES ARE STARTING TO OPEN.","I KNOW A BENCH WITH A VERY GOOD VIEW."},
+  {"I SAVED ONE LAST CREDIT FOR YOU.","WINNER GETS TO PICK OUR NEXT DATE."},
+  {"TWO FORKS. ONE SLICE OF CHERRY PIE.","I PROMISE TO LEAVE YOU THE CHERRY."},
+  {"I PUT A SONG ON THE JUKEBOX.","DON'T MAKE ME DANCE TO IT ALONE."},
+  {"THE LAST SWIMMERS JUST LEFT.","I COULD USE A LITTLE COMPANY ON PATROL."}};
+ char b[48];
+ title("A NOTE FOR YOU");
+ panel(7,29,306,50,TEAL,0);
+ head(j,14,35);
+ TextFormat(b,sizeof b,"FROM %s   /   TO %s",person[j],person[i]);say(60,40,b,WHITE);
+ TextFormat(b,sizeof b,"MEET AT %s",locations[dateVenue[j]].name);say(60,57,b,GOLD);
+ WingText(160,98,line[j][0],WHITE);WingText(160,114,line[j][1],WHITE);
+ WingText(160,138,"OPEN UNTIL MIDNIGHT",MINT);
+ btn(ACCEPT_DATE,6,157,308,37,"YES / MEET NOW",GREEN);
+ btn(PASS_DATE,6,199,151,35,"MAYBE TOMORROW",BLUE);
+ btn(LIVE,161,199,153,35,"DECIDE LATER",TEAL);
+}
 static void liveUI(void){
  char b[43];
  TextFormat(b,sizeof b,"%02d:%02d",g.minutes/60,g.minutes%60);
@@ -120673,7 +121347,17 @@ static void liveUI(void){
  btn(OPENMAP,50,1,96,18,locations[roomID].name,BLUE);
  TextFormat(b,sizeof b,"$%d",g.funds);
  panel(147,1,73,18,BLUE,0);WingText(183,6,b,GOLD);
- btn(HELP,221,1,56,18,writer?"REC":weathers[g.weather],writer?RED:TEAL);
+ btn(writer?SET:WINTERBTN,221,1,56,18,writer?"REC":"STORY",writer?RED:PURPLE);
+ if(g.sceneMan){
+  const Actor *lead=g.cast+(g.sceneMan==7?g.hostId:g.sceneMan-1);
+  int progress=ClampInt(154-lead->ticks,0,154);
+  FillRect565(0,19,320,21,INK);
+  if(progress)FillRect565(0,19,320*progress/154,21,GOLD);
+ }
+ if(g.invite[g.active]&&!g.sceneMan&&!app.g_toastTicks){
+  TextFormat(b,sizeof b,"NOTE / %s",person[g.invite[g.active]-1]);
+  btn(POSTCARD,3,23,99,25,b,PURPLE);
+ }
  FillRect565(0,200,320,240,INK);
  for(int j=0;j<39;j++)FillRect565(0,201+j,320,202+j,Blend565(C(41,95,134),C(4,22,44),j*6));
  FillRect565(0,200,320,201,C(183,229,254));
@@ -120740,9 +121424,10 @@ static void tasks(void){
  int acts[]={EAT,SLEEPING,WASH,LIFT,JOB,SIT,COOK,RUN,DANCE,FLEXING,PARTY,TALK};
  for(int j=0;j<12;j++){
   int t=acts[j];
-  btn(t==TALK?RELATE:DO+t,4+78*(j%4),86+j/4*35,76,32,t==TALK?"SOCIAL":taskName[t],t==JOB||t==TALK?GREEN:BLUE);
+  btn(t==TALK?RELATE:DO+t,4+78*(j%4),83+j/4*34,76,31,t==TALK?"SOCIAL":taskName[t],t==JOB||t==TALK?GREEN:BLUE);
  }
- TextFormat(b,sizeof b,"DAY %d   %s   SKILL %d",g.day,job[g.active],hero.skill);WingText(160,197,b,GOLD);
+ TextFormat(b,sizeof b,"DAY %d   SKILL %d",g.day,hero.skill);
+ WingText(80,193,b,GOLD);btn(CAREERBTN,160,183,155,26,"CAREER / PROMOTION",TEAL);
  btn(HELP,4,210,151,27,"GOALS / GUIDE",TEAL);
  btn(g.after?RELATE:CAST,160,210,155,27,g.after?"AFTER HOURS":"HOUSEHOLD",g.after?PURPLE:TEAL);
 }
@@ -120836,11 +121521,12 @@ static void sheets(void){
   }
   btn(SET,5,204,310,30,"SETTINGS",TEAL);break;
  case PAIR:
-  title("RELATIONSHIPS");head(g.active,82,30);head(friendId,202,30);
+  title("RELATIONSHIPS");interestBadge(g.active,friendId);head(g.active,82,30);head(friendId,202,30);
   WingText(100,72,person[g.active],WHITE);WingText(220,72,person[friendId],WHITE);
   say(14,84,"FRIENDS",MINT);meter(90,84,209,g.links[g.active][friendId],MINT);
   say(14,101,"ROMANCE",GOLD);meter(90,101,209,g.hearts[g.active][friendId],C(252,132,174));
   if(g.after){say(14,118,"CHEMISTRY",PALE);meter(90,118,209,chemistry(g.active,friendId),C(201,131,253));}
+  else WingText(160,118,!(g.dates[g.active][friendId]&8)?"NEXT / FLIRT":!(g.dates[g.active][friendId]&1)?"NEXT / ASK FOR A DATE":!(g.dates[g.active][friendId]&2)?"NEXT / SLOW DANCE":!(g.dates[g.active][friendId]&4)?"KISS AT 35 ROMANCE":"YOUR FIRST KISS IS A MEMORY",GOLD);
   btn(DO+TALK,4,136,101,32,"CHAT",GREEN);btn(DO+FLIRT,109,136,101,32,"FLIRT",PURPLE);btn(DO+TEASE,214,136,101,32,"TEASE",BLUE);
   btn(DO+DATE,4,171,101,30,"DATE",TEAL);btn(DO+SLOW,109,171,101,30,"SLOW DANCE",PURPLE);btn(DO+KISS,214,171,101,30,"KISS",RED);
   btn(g.after?STUDY:RELATE,4,204,101,29,g.after?"AFTER HOURS":"FRIENDS",g.after?PURPLE:TEAL);btn(INVITE,109,204,101,29,"INVITE",BLUE);btn(MEET,214,204,101,29,"VISIT",TEAL);break;
@@ -120898,7 +121584,8 @@ static void sheets(void){
   say(10,135,g.after?"AFTER HOURS / STAY OVER FOR A PRINT + $500":"GOLD DOTS KEEP THE DOORWAY CLEAR.",g.after?GOLD:WHITE);
   WingText(160,158,g.reward?"DAILY LIFE GOAL COMPLETE":"WORK + COOK + CHAT FOR $800",GOLD);
   for(int j=0;j<3;j++){int t=(int[]){JOB,COOK,TALK}[j];btn(DO+t,5+j*104,178,101,29,taskName[t],g.completed&(1<<t)?GREEN:BLUE);}
-  btn(RELATE,5,210,310,27,"FLIRT > DATE > SLOW DANCE > KISS",PURPLE);break;
+  btn(RELATE,5,210,152,27,"ROMANCE",PURPLE);
+  btn(WINTERBTN,160,210,155,27,"CHRISTMAS STORY",GREEN);break;
  default:
   title("LEAVE THE GAME");
   WingText(160,67,saveFailed?"SAVE FAILED - CHECK STORAGE":"SAVE YOUR HOUSEHOLD BEFORE EXIT?",GOLD);
@@ -120914,6 +121601,12 @@ static void RenderFrame(void){
  case OPTIONS:options();break;
  case SOCIAL:case PEOPLE:people(app.g_screen==SOCIAL);break;
  case TASKS:tasks();break;
+ case CAREERS:careersUI();break;
+ case WINTER:winterUI();break;
+ case LETTER:letterUI();break;
+ case SCRAPBOOK:scrapbookUI();break;
+ case GIFTS:giftsUI();break;
+ case LETTERBOX:invitationUI();break;
  case DRESS:case SCREEN_MOTION:dress(app.g_screen==SCREEN_MOTION);break;
  case BUILD:build();break;
  case SHOP:shop();break;
@@ -120961,7 +121654,7 @@ static void tapLive(int x,int y){
   if(p.kind==2){
    int seat=locate(roomID,0);if(seat>=0)j=seat;
   }
-  hero.count=0;order(g.active,effects[p.kind],j,-1);ShowToast(taskName[effects[p.kind]]);return;
+  hero.count=0;order(g.active,effects[p.kind],j,-1);if(!app.g_toastTicks)ShowToast(taskName[effects[p.kind]]);return;
  }
  if(x>262&&y>36&&y<151&&(sceneId(roomID)<6||roomID<10)){change(MAP);return;}
  if(y>=139){
@@ -121006,6 +121699,9 @@ static void activate(HWND hwnd,int id,int x,int y){
  int screen=app.g_screen;redraw=1;app.g_toastTicks=0;
  if(id>0)QueueSound(SOUND_CLICK);
  if(id==0){if(screen==SCREEN_PLAY)tapLive(x,y);if(screen==BUILD&&y>=20&&y<200)pickBuild(x,y);return;}
+ if(id>=500&&id<540){winterAction(id);return;}
+ if(id>=600&&id<=602&&screen==CAREERS){careerAction(id);return;}
+ if(id==CAREERBTN){change(CAREERS);return;}
  if(id>=PLACEID&&id<PLACEID+NROOM){
   int r=id-PLACEID;if(r!=roomID){hero.count=0;visit(g.active,r,r==17?25:20);}
   change(SCREEN_PLAY);return;
@@ -121028,6 +121724,15 @@ static void activate(HWND hwnd,int id,int x,int y){
  if(id>=POSE&&id<POSE+3){g.gfx=id-POSE;memset(spring,0,sizeof(spring));return;}
  if(id>=400+FRONT&&id<406+FRONT){viewAngle=id-400-FRONT;return;}
  switch(id){
+ case POSTCARD:if(g.invite[g.active])change(LETTERBOX);break;
+ case PASS_DATE:g.invite[g.active]=0;change(SCREEN_PLAY);break;
+ case ACCEPT_DATE:
+  if(screen==LETTERBOX&&g.invite[g.active]){
+   friendId=g.invite[g.active]-1;
+   if(g.cast[friendId].needs[1]<15){ShowToast("HE NEEDS A NAP FIRST");break;}
+   change(PAIR);selectTask(DATE);
+  }
+  break;
  case TOGGLE:toggleHours();break;
  case STUDY:if(g.after)change(NIGHT);break;
  case FRONT:trial=16;studioWho=g.active;previewZoom=1;viewAngle=0;change(SCREEN_MOTION);break;
