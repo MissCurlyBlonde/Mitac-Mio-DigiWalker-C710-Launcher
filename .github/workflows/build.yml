@@ -18,7 +18,7 @@ jobs:
       - name: Install CeGCC toolchain
         run: |
           set -e
-          wget -q https://github.com
+          wget -q https://github.com/brain-hackers/cegcc-build/releases/download/2022-10-26-225811/cegcc-x86_64-2022-10-26-225811.zip
           unzip -q cegcc-x86_64-2022-10-26-225811.zip -d /tmp/cegcc_x
           GCC=$(find /tmp/cegcc_x -name arm-mingw32ce-gcc -type f | head -n1)
           echo "Found compiler at: $GCC"
@@ -75,7 +75,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path out_win11 | Out-Null
           $failed = @()
-          Get-ChildItem -Filter *.c | ForEach-Object {
+          Get-ChildItem -Filter *.c | Where-Object Name -ne 'probe.c' | ForEach-Object {
             $n = $_.BaseName
             $resArgs = @()
             if (Test-Path "$n.rc") {
