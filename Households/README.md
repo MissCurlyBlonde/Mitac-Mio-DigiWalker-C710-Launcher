@@ -1,14 +1,25 @@
-# C710 Households · Last Call at the Stag
+# C710 Households · Supper for Six
 
-[Play on the Mio](https://raw.githubusercontent.com/MissCurlyBlonde/Mitac-Mio-DigiWalker-C710-Launcher/Mio-C710-Sims-Game-Development/Households/C710_Sims.exe) · [Full ZIP](https://raw.githubusercontent.com/MissCurlyBlonde/Mitac-Mio-DigiWalker-C710-Launcher/Mio-C710-Sims-Game-Development/Households/C710_Sims.zip) · [Standalone C source](https://raw.githubusercontent.com/MissCurlyBlonde/Mitac-Mio-DigiWalker-C710-Launcher/Mio-C710-Sims-Game-Development/Households/C710_Sims.c) · [Gameplay video](https://raw.githubusercontent.com/MissCurlyBlonde/Mitac-Mio-DigiWalker-C710-Launcher/Mio-C710-Sims-Game-Development/Households/Gameplay.mp4) · [Compare the characters](Motion.png)
+[Download the Mio game](C710_Sims.exe?raw=1) · [Complete package](C710_Sims.zip?raw=1) · [Standalone C source](C710_Sims.c?raw=1) · [Installation](START.txt)
 
-Copy **C710_Sims.exe** to the Mio and launch it under Windows CE. This release starts a fresh household. Its save slots use the C710_Stag prefix and keep the previous edition separate. All runtime artwork is embedded.
+Copy **C710_Sims.exe** to your SD card and run it from the unlocked Windows CE shell. All runtime art is inside the executable. This edition starts a new household and saves under its own C710_Club_ filenames.
 
-- **ACT → SOCIAL → JAKE → CHAT** starts a three-part conversation. Try a joke after a good opening or listen if he seems tense.
-- **ACT → MOODS / SKILLS** shows the causes and duration of his mood. Pick a skill to practice, or tap a suitable object in the room. Perks unlock at levels 2 and 5.
-- **STORY → LAST CALL AT THE STAG** starts a six-chapter campaign. Six Keys to Christmas and Gift Match remain under STORY. Open PERSONALITIES / MEMORIES to see what the household remembers.
-- **MENU → MOTION STUDIO** lets you inspect the six camera positions, walk, squat, flex and other actions. After Hours is optional and off by default.
+## Your first evening
 
-The ZIP includes START.txt, editable artwork, the full standalone and modular source, GitHub Actions, checks, the optional storage tool and the PC recording utilities. The tour uses scripted taps on the game renderer running on a host PC. For test scope and device limits see [engineering notes](Audit.md).
+**CAS → JOCKSTRAP or SWIM BRIEF** selects a cut directly for any of the six men. **Motion Studio → Moves** offers 19 featured actions. Choose **HOLD → STEP** to inspect the poses. **ACT → RUN** takes the active character to the treadmill.
 
-![Unscaled game captures](Screens.png)
+**STORY → DINING ROOM** opens the dining table. Invite a few friends or all six. Ask a second question, let someone else reply or turn on Auto. The number in the header counts the stories you have heard. Listen to all six to unlock the toast.
+
+**STORY → OUR NIGHTS** starts with a personal invitation. A fitness coach has an old pair of dancing shoes in his bag. A florist has a decision to make about his shop window. The evening can become a date or the start of a friendship.
+
+**STORY → CLUBS / EVENTS → VENUE STORIES** takes you to the gym, sauna, lodge or beach. Memories can come up again over dinner. Last Call at the Stag, Six Keys to Christmas, careers, clubs, home improvements and skill practice share the same household. After Hours starts off and can be changed in Menu.
+
+## See the game
+
+[Arm study](Arms.png) · [Gym](Gym.png) · [Everyday gestures](Day.png) · [Treadmill](Treadmill.mp4?raw=1) · [Movement film](Movement.mp4?raw=1) · [Game tour](Gameplay.mp4?raw=1)
+
+[Six men, both looks, six angles](Cast.png) · [Wardrobe](Wardrobe.png) · [Workwear](Clothes.png) · [Motion samples](Motion.png) · [All rooms](Rooms.png) · [Renovations](Tiers.png) · [Dining room](Dining.png) · [Story scenes](Venues.png)
+
+The films use the game's RGB565 renderer and scripted taps on a computer. The Mio's frame rate and storage speed still need physical testing. [Build and test notes](Audit.md) · [Story research](Sources.md) · [Checksums](SHA256SUMS.txt)
+
+![Screens from the game](Screens.png)

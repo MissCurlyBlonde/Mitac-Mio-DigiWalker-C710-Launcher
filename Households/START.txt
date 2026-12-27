@@ -1,0 +1,28 @@
+C710 HOUSEHOLDS  /  SUPPER FOR SIX
+
+Copy C710_Sims.exe by itself to a writable folder on the Mio SD card.
+Start it from the unlocked Windows CE shell. You can keep the earlier game
+in a separate folder. This edition uses new C710_Club_ save files.
+
+Look for Alex in the Paris Flat. Tap CAS on the lower dock. Select a man
+and tap JOCKSTRAP or SWIM BRIEF, then choose a viewing angle. Tap MOTION
+STUDIO and MOVES to try the performances. In a move, HOLD freezes the action
+and STEP advances one pose. A new camera can return the actor to idle.
+
+For a workout in the world choose ACT then RUN. For a quiet evening choose
+STORY then DINING ROOM. Tap individual chairs or invite everyone. In the
+conversation tap a speaker, ASK MORE, REPLY or NEXT. AUTO listens around the
+table. Once everyone has spoken, raise a glass. A new supper opens tomorrow.
+
+Try STORY then OUR NIGHTS to spend time with someone. Visit CLUBS / EVENTS
+then VENUE STORIES for longer outings. MENU offers a graphics setting,
+manual save slots, recording and optional After Hours.
+
+Use the red EXIT and confirm before turning off the Mio. Escape or Back
+opens the exit screen. Enter confirms. Let the recording finish before
+removing the card. The game log is on the SD card in c710_sims_log.txt.
+
+The game does not need the other files. C710_Check.exe is an optional
+storage diagnostic. PC contains the Windows video and sync tools.
+Source contains the single C file, build script and tests. Studio contains
+the editable artwork and modular project. See Audit.md for verification.

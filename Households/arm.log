@@ -1,0 +1,17 @@
+arm-mingw32ce-gcc (GCC) 9.3.0
+
+C710_Sims.exe:     file format pei-arm-wince-little
+architecture: armv4t, flags 0x00000102:
+EXEC_P, D_PAGED
+start address 0x00011000
+
+   text	   data	    bss	    dec	    hex	filename
+15563928	   9496	 870512	16443936	 faea20	C710_Sims.exe
+MajorSubsystemVersion	3
+MinorSubsystemVersion	0
+SizeOfImage		00fb2000
+Subsystem		00000009	(Wince CUI)
+	DLL Name: COREDLL.dll
+182b381843b5c3bdd9de59e8b0c9868e865e322d36bda6da694a30cd35379ec3  C710_Sims.exe
+e615d8f1f5b03ff9ef36f31ee0f38b0003962d7f26fbf8e4e29984ce03bd01b6  C710_Check.exe
+82f593598c544e4a6a739b26c23d42e8902d94e74f8fb61829e05a68f8098bc9  C710_Sims.c

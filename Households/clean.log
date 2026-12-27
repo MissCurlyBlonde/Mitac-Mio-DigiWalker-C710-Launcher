@@ -1,0 +1,15 @@
+atlas 72 164205
+plates 69 3107043
+banquet 1 66884
+trackCels 4608 11123403
+C710_Sims.c 60945453
+Studio reassembly matches standalone C source
+
+C710_Sims.exe:     file format pei-arm-wince-little
+architecture: armv4t, flags 0x00000102:
+EXEC_P, D_PAGED
+start address 0x00011000
+
+   text	   data	    bss	    dec	    hex	filename
+15563928	   9496	 870512	16443936	 faea20	C710_Sims.exe
+Both clean CE builds match the packaged files.
