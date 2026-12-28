@@ -1,8 +1,22 @@
-C710 HOUSEHOLDS  /  SUPPER FOR SIX
+C710 HOUSEHOLDS  /  BETWEEN US
 
 Copy C710_Sims.exe by itself to a writable folder on the Mio SD card.
 Start it from the unlocked Windows CE shell. You can keep the earlier game
-in a separate folder. This edition uses new C710_Club_ save files.
+in a separate folder. Compatible Supper for Six saves load automatically.
+This edition saves to C710_Bonds_ files and keeps the C710_Club_ files.
+
+Try ACT > CAREER / BEA > MEET BEA. Choose a brief, complete a paid shift
+and return for the report. The TEAM screen lets you switch men. Finish
+six reports to choose a lasting benefit for everyone.
+
+In live play, tap FROM to answer a personal invitation. Tap STORY >
+BETWEEN US to catch up with friends or open HISTORY. Both people need
+to be free. If a promise is pending, come back after the timer runs down.
+
+Optional After Hours is in MENU. It opens THE VELVET KEY on Bea's page.
+Follow the cues at your pace or just watch. You can leave at any time.
+ACT > SOCIAL > a partner > AFTER HOURS > JUST US opens private invitations.
+A first kiss, 55 chemistry, 20 energy each and privacy are required.
 
 Look for Alex in the Paris Flat. Tap CAS on the lower dock. Select a man
 and tap JOCKSTRAP or SWIM BRIEF, then choose a viewing angle. Tap MOTION

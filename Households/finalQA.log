@@ -1,5 +1,5 @@
 Testing verify
-state 3020, scratch 205488, app 156120
+state 3508, scratch 205488, app 156120
 PASS 38 rooms, release, save recovery, shopping, 65000 sim ticks, 6000 random taps.
 Testing agency
 PASS pair interruptions, queue recovery, sold beds, outdoor actions and save guards.
@@ -39,4 +39,12 @@ Active belt 1 at 186,98, actor 191,75,25,75
 PASS apartment to Iron Club, 4608 unpacked poses, hand coverage and neck registration.
 Testing track
 PASS 384 matched gait comparisons. No silhouette or waistband drift. 104 active samples, min 20 changed hip pixels at impact.
+Testing bonds
+Prior release 3020-byte save restored. Damaged save rejected.
+Six personal arcs, both opening choices and both replies per return. 24 paths completed.
+Private paths, return conversations, interrupted toggle, day boundary and history isolation passed.
+Rivalry, cooling off, apology, route cancellation, invitation expiry and pass passed.
+18 autonomous household days. 516 encounters started, 115 return visits, 74 contests, 75 repairs. Initiators 63, senders 63.
+Testing bea
+Beatrice. 12 shift paths, interrupted work, two policies, 12 off-duty replies, exit and restore passed.
 Taskbar restoration, clip, gap, stop and no card OK. SD ERROR / RETRY

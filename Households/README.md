@@ -1,8 +1,26 @@
-# C710 Households · Supper for Six
+# C710 Households · Between Us
 
 [Download the Mio game](C710_Sims.exe?raw=1) · [Complete package](C710_Sims.zip?raw=1) · [Standalone C source](C710_Sims.c?raw=1) · [Installation](START.txt)
 
-Copy **C710_Sims.exe** to your SD card and run it from the unlocked Windows CE shell. All runtime art is inside the executable. This edition starts a new household and saves under its own C710_Club_ filenames.
+Copy **C710_Sims.exe** to your SD card and run it from the unlocked Windows CE shell. All runtime art is inside the executable. The game imports compatible Supper for Six saves on first use of each slot. The new files use C710_Bonds_. The previous C710_Club_ files are left untouched.
+
+## Meet the director
+
+**ACT → CAREER / BEA → MEET BEA** introduces Beatrice. She kept her first cloakroom badge. Today she runs six workplaces and wants one unforgettable opening night. Pick a brief, finish a paid shift, then use **BEA / REPORT** and **REPORT BACK**. On the team screen tap a colleague to switch to his story. After all six reports, choose a permanent raise or extra training for mentors and their students.
+
+**MENU → AFTER HOURS** enables Bea’s off-duty club, **The Velvet Key**. Choose a role or watch from the front row. On stage, tap the cue button three times at your own pace. Red stops the scene. The choice has no effect on a career.
+
+[Watch the 83-second walkthrough](BetweenUs.mp4?raw=1) · [Beatrice at work](Beatrice.png) · [The Velvet Key](Velvet.png)
+
+## Between Us
+
+With Auto on, the other men can arrange their own visits, compete and make peace. Tap **FROM** in live play to see a note, choose a reply or leave it for later. Both men must be free. An invitation lasts two in-game hours. Leaving it unanswered costs no friendship.
+
+**STORY → BETWEEN US** also works with Auto off. Choose a companion, get to know him and check the same page later to keep a promise. **History** holds the eight most recent shared scenes. Tap a row to read it. At dinner, the men may mention something that happened that day.
+
+For a private evening, enable After Hours and follow **ACT → SOCIAL → a partner → AFTER HOURS → JUST US**. Share a first kiss and reach chemistry 55. You both need at least 20 energy and a room to yourselves. Check in the next game day. Private visits stay out of the household log.
+
+![The invitation, return and reconciliation scenes](BetweenUs.png)
 
 ## Your first evening
 
