@@ -2,7 +2,13 @@ atlas 72 164205
 plates 69 3107043
 banquet 1 66884
 trackCels 5904 14198548
-C710_Sims.c 73881572
+thermalRoom 1 69685
+dancers 288 892797
+clients 42 224178
+therapists 480 1831074
+studyBody 42 330273
+studyArms 96 159308
+C710_Sims.c 88106334
 Studio reassembly matches standalone C source
 
 C710_Sims.exe:     file format pei-arm-wince-little
@@ -11,5 +17,5 @@ EXEC_P, D_PAGED
 start address 0x00011000
 
    text	   data	    bss	    dec	    hex	filename
-18888656	   9640	 872184	19770480	12dac70	C710_Sims.exe
+22424980	   9764	1017864	23452608	165dbc0	C710_Sims.exe
 Both clean CE builds match the packaged files.

@@ -1,9 +1,16 @@
-C710 HOUSEHOLDS  /  AT HOME
+C710 HOUSEHOLDS  /  THERMAL GARDEN
 
 Copy C710_Sims.exe by itself to a writable folder on the Mio SD card.
 Start it from the unlocked Windows CE shell. You can keep the earlier game
 in a separate folder. Compatible Supper for Six saves load automatically.
 This edition saves to C710_Bonds_ files and keeps the C710_Club_ files.
+
+For the new wellness room, finish ACT > RUN or TRAIN. When free, tap
+ACT > WELLNESS. Choose your kit, pressure and finish. Tap START.
+CLOSE VIEW follows the hands. PAUSE > STEP moves ahead one tick.
+REST leaves a session pending. A new workout starts a fresh course.
+Finish the post-workout course for a dance and a private confidence.
+Each man keeps his own progress. Replays give no extra rewards.
 
 Back up C710_Bonds_ files before trying a new version. Stock rooms update
 on load. Custom arrangements stay in place, even if they have old overlaps.

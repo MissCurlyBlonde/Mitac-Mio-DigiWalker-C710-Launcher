@@ -57,4 +57,7 @@ PASS 309 Build and Buy control boxes, 27 item labels, 1368 tile hit points.
 PASS 209952 Build previews and commits agree (7292 legal, 202660 blocked).
 Testing import
 PASS published Between Us save, 38 rooms, retired seat, balance, friendship, re-save and reload.
+Testing thermal
+PASS Thermal Garden, 6 runs, 6 lifts, 12 save/resumes, 12 dance unlocks and replays, untrained visit, busy partner, invalid progress guard.
+PASS 5828 UI frames, 3840 wide and 3840 overhead palm contacts incl. overhead fingertips, 3840 active pressure samples.
 Taskbar restoration, clip, gap, stop and no card OK. SD ERROR / RETRY

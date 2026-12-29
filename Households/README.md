@@ -1,8 +1,18 @@
-# C710 Households · At Home
+# C710 Households · Thermal Garden
 
 [Download the Mio game](C710_Sims.exe?raw=1) · [Complete package](C710_Sims.zip?raw=1) · [Standalone C source](C710_Sims.c?raw=1) · [Installation](START.txt)
 
 Copy **C710_Sims.exe** to your SD card and run it from the unlocked Windows CE shell. All runtime art is inside the executable. The game imports compatible Supper for Six saves on first use of each slot. The new files use C710_Bonds_. The previous C710_Club_ files are left untouched.
+
+## Thermal Garden
+
+Finish **ACT → RUN** or **TRAIN**. Once your man is free, tap **WELLNESS** in the live scene or open **ACT → WELLNESS** from anywhere. Pick **JOCKSTRAP** or **SWIM BRIEF**, then **GENTLE** or **DEEP** and **HOT STONES** or **COOL WRAP**. The cut is local to the spa. Tap **START** to visit Cedar Sauna and begin.
+
+**CLOSE VIEW** uses a second 3D projection of the same session. With no camera input it cuts in on the second pass. **PAUSE → STEP** advances a single 50 ms tick. Tap **REST** or **< LIVE** to leave the table early. The next visit offers **RESUME**. Starting and completing a new workout resets any unfinished course.
+
+A post-workout session unlocks the man's **Afterglow** dance and a confidence he shares after the last step. Watch again with **REPLAY DANCE**. A walk-in without a workout still restores Energy, Hygiene and Fun. These are fictional game effects. The labels describe the animation and are not clinical instructions.
+
+[Watch two sessions](Wellness.mp4?raw=1) · [Wide and close views](Wellness.png) · [All six men](Therapy.png) · [Swim briefs and dance](Encore.png) · [Both dance outfits](CheckOutfits.png)
 
 ## Start at home
 
