@@ -1,0 +1,4 @@
+PASS Bash syntax on 9 files
+PASS Node syntax on 2 files
+PASS Python syntax on 10 files
+PASS furniture source with -Wall -Wextra -Werror

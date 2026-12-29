@@ -27,7 +27,7 @@ PASS six personal invitations, 48 paths and their callbacks, wardrobe restoratio
 Testing places
 PASS 32 venue paths, 192 speaker cues, mid-scene restores, eight memories and invalid ID rejection.
 Testing rooms
-PASS 96 placed prop bounds in 38 rooms. Captured 12 seats.
+PASS 77 placed prop bounds in 38 rooms. Captured 7 seats.
 Testing dinner
 PASS six speakers, responses, shift, save resume, one toast, all fed, map access, midnight reset and automatic round.
 Testing fitting
@@ -35,8 +35,8 @@ PASS 36 seating combinations, 18 fittings, saved work outfit, 16 press phases.
 Testing perform
 PASS 19 move picker paths, 304 stepped frames, 1824 performance renders.
 Testing stride
-Active belt 1 at 186,98, actor 191,75,25,75
-PASS apartment to Iron Club, 4608 unpacked poses, hand coverage and neck registration.
+Active belt 1 at 162,98, actor 167,75,25,75
+PASS apartment to Iron Club, 5904 unpacked poses, hand coverage and neck registration.
 Testing track
 PASS 384 matched gait comparisons. No silhouette or waistband drift. 104 active samples, min 20 changed hip pixels at impact.
 Testing bonds
@@ -44,7 +44,17 @@ Prior release 3020-byte save restored. Damaged save rejected.
 Six personal arcs, both opening choices and both replies per return. 24 paths completed.
 Private paths, return conversations, interrupted toggle, day boundary and history isolation passed.
 Rivalry, cooling off, apology, route cancellation, invitation expiry and pass passed.
-18 autonomous household days. 516 encounters started, 115 return visits, 74 contests, 75 repairs. Initiators 63, senders 63.
+18 autonomous household days. 515 encounters started, 109 return visits, 80 contests, 78 repairs. Initiators 63, senders 63.
 Testing bea
 Beatrice. 12 shift paths, interrupted work, two policies, 12 off-duty replies, exit and restore passed.
+Testing house
+PASS twelve venue taps, both public skill stations with save and XP, purchase and placement, chair reservation, wardrobe return and 48 motion captures.
+PASS At Home, 1036 legal bounds, 378 routed uses through release, mid-prep save, six bodies and all three furniture views.
+Testing placement
+0 failures, 211 placement checks on 72 room/tier combinations.
+PASS blocked laundry purchase, 17 old stock rooms migrated, custom save preserved, single chair handover.
+PASS 309 Build and Buy control boxes, 27 item labels, 1368 tile hit points.
+PASS 209952 Build previews and commits agree (7292 legal, 202660 blocked).
+Testing import
+PASS published Between Us save, 38 rooms, retired seat, balance, friendship, re-save and reload.
 Taskbar restoration, clip, gap, stop and no card OK. SD ERROR / RETRY

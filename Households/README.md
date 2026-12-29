@@ -1,8 +1,18 @@
-# C710 Households · Between Us
+# C710 Households · At Home
 
 [Download the Mio game](C710_Sims.exe?raw=1) · [Complete package](C710_Sims.zip?raw=1) · [Standalone C source](C710_Sims.c?raw=1) · [Installation](START.txt)
 
 Copy **C710_Sims.exe** to your SD card and run it from the unlocked Windows CE shell. All runtime art is inside the executable. The game imports compatible Supper for Six saves on first use of each slot. The new files use C710_Bonds_. The previous C710_Club_ files are left untouched.
+
+## Start at home
+
+Tap the **fridge** for a drink, the **range** to cook and the **kitchen sink** to wash dishes. Try the chopping board in the **Suburban Den**. To add one elsewhere, open **BUILD → BUY → page 4 → COUNTER** ($195). Pick a green dot. Red dots indicate blocked placements. A rejected purchase costs nothing.
+
+In **Laundry**, tap the washer on the right to load it or the bench under the window to wait. Try the locker bench and sauna, then tap the front left cabinet at **Arcade** to practice Logic. Arrange flowers at **Petal Shop** to practice Charm. At **BBQ Deck** the table uses the chair beside it.
+
+Untouched rooms update on loading a previous save. Customized rooms keep their layouts, including any old overlaps. Use **BUILD** to move an old item by selecting it and tapping a green position. Back up your C710_Bonds_ files before switching between versions.
+
+[Watch 21 interactions](AtHome.mp4?raw=1) · [Room comparisons, previous build at left](Clearances.png) · [Motion sequences](ActionStudy.png) · [Furniture designs](Catalog.png) · [At home](AtHome.png) · [Bedrooms and seating](MoreHome.png) · [All six men](SixHome.png) · [Public venues and controls](PublicRooms.png)
 
 ## Meet the director
 

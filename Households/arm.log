@@ -6,12 +6,12 @@ EXEC_P, D_PAGED
 start address 0x00011000
 
    text	   data	    bss	    dec	    hex	filename
-15754184	   9568	 872000	16635752	 fdd768	C710_Sims.exe
+18888656	   9640	 872184	19770480	12dac70	C710_Sims.exe
 MajorSubsystemVersion	3
 MinorSubsystemVersion	0
-SizeOfImage		00fe1000
+SizeOfImage		012df000
 Subsystem		00000009	(Wince CUI)
 	DLL Name: COREDLL.dll
-ab216d65df8dc2b73d983064cd8ffe8fa8bb128c542197a2cbe9566a5e05fc76  C710_Sims.exe
+c8c06811adcd28d36f5e5c3014198e6de850f36787c3063d89166eeabd9c0378  C710_Sims.exe
 e615d8f1f5b03ff9ef36f31ee0f38b0003962d7f26fbf8e4e29984ce03bd01b6  C710_Check.exe
-4d717ba8edb46ecc0615df00e330b6c942d33e2082829be954d1defd3f9130ae  C710_Sims.c
+a196dfbb1583f1d6256009eab01478e3967c4b513ecb555bd3b3ec2a9f43de35  C710_Sims.c

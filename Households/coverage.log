@@ -1,4 +1,5 @@
-Minimum number of covered pixels around the 9,216 hand positions in a 7 by 7 sample 36
-Unique body samples per track across six men. Featured tracks only (array([ 9, 16]), array([  6, 108]))
-All tracks (array([ 9, 16]), array([ 24, 264]))
-Worst cases [(0, 14, 9), (0, 22, 9), (0, 23, 9), (0, 24, 9), (1, 14, 9), (1, 22, 9), (1, 23, 9), (1, 24, 9), (2, 14, 9), (2, 22, 9), (2, 23, 9), (2, 24, 9), (3, 14, 9), (3, 22, 9), (3, 23, 9)]
+Minimum number of covered pixels around the 11808 hand positions in a 7 by 7 sample 36
+Featured number of distinct raw samples per track, then number of tracks (array([ 9, 16]), array([  6, 108]))
+Home number of distinct raw samples per track, then number of tracks (array([ 5,  8, 16]), array([ 12, 114,  18]))
+All number of distinct raw samples per track, then number of tracks (array([ 5,  8,  9, 16]), array([ 12, 114,  24, 282]))
+Fewest distinct samples on any home track: 5

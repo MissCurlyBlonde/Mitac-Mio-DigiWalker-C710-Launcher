@@ -1,9 +1,19 @@
-C710 HOUSEHOLDS  /  BETWEEN US
+C710 HOUSEHOLDS  /  AT HOME
 
 Copy C710_Sims.exe by itself to a writable folder on the Mio SD card.
 Start it from the unlocked Windows CE shell. You can keep the earlier game
 in a separate folder. Compatible Supper for Six saves load automatically.
 This edition saves to C710_Bonds_ files and keeps the C710_Club_ files.
+
+Back up C710_Bonds_ files before trying a new version. Stock rooms update
+on load. Custom arrangements stay in place, even if they have old overlaps.
+Use BUILD to move individual items. Select a green dot for a valid spot.
+
+Tap the range to cook or the fridge to get a drink. Try the kitchen sink,
+then the basin and shower in Paris Bath. In the Suburban Den, tap the
+chopping board. BUILD > BUY > page 4 sells the COUNTER for $195.
+At Laundry, use the right washer or sit beneath the window. Try the front
+left machine at Arcade for Logic and the flower counter for Charm.
 
 Try ACT > CAREER / BEA > MEET BEA. Choose a brief, complete a paid shift
 and return for the report. The TEAM screen lets you switch men. Finish
